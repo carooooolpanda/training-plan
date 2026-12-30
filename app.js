@@ -173,7 +173,7 @@ function habitCards(d) {
 function dayCard(d, type, plan, list, count) {
   const next = list.find(e => setsDone(d.work[e.id]) < e.sets), all = plan && workoutDone(date);
   const title = !plan ? 'No plan yet' : type === 'Rest' ? 'Rest day' : type === 'Pilates' ? 'Pilates day' : `${type} day`;
-  const text = !plan ? 'Add this week’s plan to get started.' : all ? (type === 'Rest' ? 'Rested and ready.' : 'All done. Great work!') : list.length ? (count ? `${count} of ${list.length} done. Next: ${next.name.toLowerCase()}` : `${list.length} cards. Start with ${next.name.toLowerCase()}`) : type === 'Rest' ? 'Let your body recover.' : 'Mark it done after your session.';
+  const text = !plan ? 'Add this week’s plan to get started.' : all ? (type === 'Rest' ? 'Rested and ready.' : 'All done. Great work!') : list.length ? (count ? `${count} of ${list.length} done. Next: ${next.name.toLowerCase()}` : `${list.length} cards. Start with ${next.name.toLowerCase()}`) : type === 'Rest' ? `No workout today, just your ${state.program.stepGoal.toLocaleString()} steps` : 'Mark it done after your session.';
   return `<div class="drop c${weekday(date)}"></div><div class="daycard"><div><h2>${esc(title)}</h2><p>${esc(text)}</p></div>${face(all ? 5 : count ? 4 : 3)}</div>`;
 }
 function trainingPage() {
