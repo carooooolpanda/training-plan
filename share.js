@@ -91,8 +91,9 @@ function circlePage() {
 // One set of choices everywhere: three levels, or pick each part.
 // Shares made before knee pain was removed may still list it, so only count parts that exist.
 const scopesOf = key => (drafts[key] || myShares.find(m => m.viewer_email === key)?.scopes || []).filter(k => SCOPES.some(s => s[0] === k));
+const levelOf = now => LEVELS.find(l => l[3].length === now.length && l[3].every(k => now.includes(k)));
 function picker(key) {
-  const now = scopesOf(key), level = customFor === key ? 'custom' : LEVELS.find(l => l[3].length === now.length && l[3].every(k => now.includes(k)))?.[0] || 'custom';
+  const now = scopesOf(key), level = customFor === key ? 'custom' : levelOf(now)?.[0] || 'custom';
   return `<div role="radiogroup" aria-label="What they can see">${[...LEVELS, ['custom', 'Let me choose', 'Pick each part yourself']].map(([k, l, note]) =>
     `<button class="level" role="radio" data-act="level" data-id="${esc(key)}" data-i="${k}" aria-checked="${level === k}"><i class="dot"></i><span><b>${l}</b><small>${note}</small></span></button>`).join('')}</div>
   ${level === 'custom' ? `<div class="group">${SCOPES.map(([k, l, note, icon]) => `<button class="row" role="switch" data-act="scope" data-id="${esc(key)}" data-i="${k}" aria-checked="${now.includes(k)}"><span class="ico2">${arrow(icon)}</span><span><b>${l}</b><small>${note}</small></span><i class="switch"></i></button>`).join('')}</div>` : ''}
@@ -111,7 +112,8 @@ function personPage(p) {
     ${p.out ? `<button class="wide-btn stop" data-act="share-stop" data-id="${esc(p.email)}">Stop sharing with ${n}</button>` : `<button class="main wide-btn" data-act="share-back" data-id="${esc(p.email)}">Share with ${n}</button>`}</div>`}`;
 }
 
-// Adding someone: scan their code, or choose who and what, then show or send a one-time code.
+// Adding someone: scan their code, show mine, or send a link. My code appears straight away with the usual choices;
+// changing a choice makes a new one, because the server ties each code to what it shares.
 const inviteLink = code => new URL('./', location.href).href + '#join=' + code;
 function qrPicture(text) {
   const q = qrcode(0, 'M'); q.addData(text); q.make(); const n = q.getModuleCount(); let d = '';
@@ -120,22 +122,49 @@ function qrPicture(text) {
 }
 const LINK = 'M9 15l6-6M10 6l2-2a4 4 0 016 6l-2 2M14 18l-2 2a4 4 0 01-6-6l2-2';
 function invitePage() {
-  const v = circleView, trainer = v.role === 'trainer';
-  if (v.code) return `<div class="hero">${backBar('My circle')}<h1>${trainer ? 'Add your trainer' : 'Train together'}</h1><div class="ticket">${buddy(5, 'hue0', 'mid')}<h2>${esc(me().name)}</h2>${qrPicture(inviteLink(v.code))}<p>Scan with a phone camera to join my circle</p></div></div>
-    <div class="sheet"><button class="main wide-btn" data-act="send-link">${arrow(LINK)}${v.setup === 'link' ? 'Send the link' : 'Send as a link instead'}</button><p class="muted note">Works once, within 24 hours. Keep this open and you’ll see when they join.</p></div>`;
+  const v = circleView;
   if (!v.setup) return `<div class="hero">${backBar('My circle')}<h1>Add someone</h1></div><div class="sheet"><section><h2>Together now?</h2><p>One of you shows a code and the other scans it.</p><button class="main wide-btn" data-act="scan-code">${arrow('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 12h8')}Scan a code</button><button class="wide-btn" data-act="invite-setup" data-id="code">Show my code</button></section>
     <section><h2>Not together?</h2><p>Send a link they can open on their phone.</p><button class="wide-btn" data-act="invite-setup" data-id="link">${arrow(LINK)}Send a link</button></section><p class="muted note">New to the app? Their email needs approving before they can sign in.</p></div>`;
-  return `<div class="hero">${backBar('Add someone', 'invite')}<h1>${v.setup === 'link' ? 'Send a link' : 'Show my code'}</h1></div><div class="sheet"><div class="roles" role="radiogroup" aria-label="Who are they">${[['partner', 'Training partner', 'Share with each other'], ['trainer', 'Trainer', 'Follows your progress']].map(([k, l, note]) =>
+  const now = scopesOf('new'), sees = levelOf(now)?.[1] || (now.length ? cap(scopeNames(now)) : 'Nothing yet'), link = v.setup === 'link';
+  return `<div class="hero">${backBar('Add someone', 'invite')}<h1>${link ? 'Send a link' : 'My code'}</h1>${link ? '<p>It works once, within 24 hours.</p>' : `<div class="ticket">${buddy(5, 'hue0', 'mid')}<h2>${esc(me().name)}</h2><div id="my-code" role="status">${codeBox(v)}</div></div>`}</div>
+    <div class="sheet"><div class="roles" role="radiogroup" aria-label="Who are they">${[['partner', 'Training partner', 'Share with each other'], ['trainer', 'Trainer', 'Follows your progress']].map(([k, l, note]) =>
     `<button role="radio" data-act="invite-role" data-id="${k}" aria-checked="${v.role === k}"><b>${l}</b><small>${note}</small></button>`).join('')}</div>
-    <h2 class="gap">What can they see?</h2>${picker('new')}<button class="main wide-btn" data-act="invite-code" ${v.busy || !drafts.new.length ? 'disabled' : ''}>${v.setup === 'link' ? 'Make my link' : 'Show my code'}</button></div>`;
+    <div class="group sees"><button class="row" data-act="invite-open" aria-expanded="${!!v.open}"><span><small>They’ll see</small><b>${esc(sees)}</b></span><span class="change">${v.open ? 'Done' : 'Change'}</span></button></div>
+    ${v.open ? picker('new') : ''}${link ? `<button class="main wide-btn" data-act="send-link" ${v.busy || !now.length ? 'disabled' : ''}>${arrow(LINK)}Send the link</button>` : ''}</div>`;
 }
+function codeBox(v) {
+  if (v.code) return `${qrPicture(inviteLink(v.code))}<p>Ask them to tap Scan a code, or use their phone camera</p>`;
+  if (v.failed) return `<div class="qr blank"><p>${v.failed}</p><button class="main" data-act="code-retry">Try again</button></div>`;
+  return `<div class="qr blank"><p>${scopesOf('new').length ? 'Making your code…' : 'Choose at least one thing to share'}</p></div>`;
+}
+// Shown codes last 30 minutes and are replaced after 25, so the one on screen always works.
+const CODE_MIN = 30, RENEW = 25 * 6e4;
+async function makeCode() {
+  const v = circleView, scopes = [...scopesOf('new')], key = [v.role, ...[...scopes].sort()].join(), kept = (v.made ||= {})[key], turn = v.turn = (v.turn || 0) + 1;
+  v.failed = ''; v.code = kept && Date.now() - kept.at < RENEW ? kept.code : null;
+  if (v.code) { watchInvite(); return; }
+  if (!scopes.length) return;
+  if (turn > 1) await new Promise(r => setTimeout(r, 500)); // several quick changes need only one new code
+  const latest = () => circleView === v && v.turn === turn;
+  if (!latest()) return;
+  try {
+    const code = await rpc('create_invite', { person: who, role: v.role, scopes, minutes: CODE_MIN });
+    v.made[key] = { code, at: Date.now() }; if (!latest()) return;
+    v.code = code; watchInvite();
+  } catch (e) { if (!latest()) return; v.failed = e instanceof TypeError ? 'You’re offline. Connect to the internet to get a code.' : 'Your code couldn’t be made.'; }
+  const box = document.getElementById('my-code'); if (box) box.innerHTML = codeBox(v);
+}
+// A changed choice makes the old code or link out of date.
+function choicesChanged() { const v = circleView; if (v?.setup === 'code') makeCode(); else if (v?.setup === 'link') v.code = null; }
 function watchInvite() {
-  const before = clone(myShares), code = circleView.code; clearInterval(watching);
+  const v = circleView, before = clone(myShares), code = v.code; clearInterval(watching);
   watching = setInterval(async () => {
-    if (circleView?.code !== code || tab !== 'circle') { clearInterval(watching); return; }
-    if (document.visibilityState !== 'visible') return;
+    if (circleView !== v || v.code !== code) { clearInterval(watching); return; }
+    if (tab !== 'circle' || document.visibilityState !== 'visible') return;
     await loadShares(true); const joined = myShares.find(m => !before.some(b => same(b, m)));
-    if (joined && circleView?.code === code) { closeCircle(); celebrate(joined.name, joined.role === 'trainer' ? 'theirs' : 'partner'); render(); }
+    if (circleView !== v || v.code !== code) return;
+    if (joined) { closeCircle(); celebrate(joined.name, joined.role === 'trainer' ? 'theirs' : 'partner'); render(); scrollTo(0, 0); }
+    else if (v.setup === 'code' && !Object.values(v.made).some(m => m.code === code && Date.now() - m.at < RENEW)) { clearInterval(watching); makeCode(); render(); }
   }, 3000);
 }
 function celebrate(name, kind) {
@@ -177,8 +206,8 @@ const shareActions = {
   'open-shared': b => { viewing = b.dataset.id; tab = 'history'; closeCircle(); },
   'circle-home': () => { closeCircle(); loadShares(); },
   'circle-person': b => { closeCircle(); circleView = { person: b.dataset.id }; },
-  level: b => { const k = b.dataset.i, key = b.dataset.id; if (k === 'custom') { customFor = key; return; } customFor = ''; setScopes(key, [...LEVELS.find(l => l[0] === k)[3]]); },
-  scope: b => { const key = b.dataset.id, k = b.dataset.i, now = scopesOf(key); customFor = key; setScopes(key, now.includes(k) ? now.filter(x => x !== k) : [...now, k]); },
+  level: b => { const k = b.dataset.i, key = b.dataset.id; if (k === 'custom') { customFor = key; return; } customFor = ''; setScopes(key, [...LEVELS.find(l => l[0] === k)[3]]); if (key === 'new') choicesChanged(); },
+  scope: b => { const key = b.dataset.id, k = b.dataset.i, now = scopesOf(key); customFor = key; setScopes(key, now.includes(k) ? now.filter(x => x !== k) : [...now, k]); if (key === 'new') choicesChanged(); },
   'share-stop': b => {
     const m = myShares.find(x => x.viewer_email === b.dataset.id);
     if (confirm(`Stop sharing with ${m.name}? They won’t see your training any more.`)) { closeCircle(); changeShare(() => api(shareAt(m.viewer_email), { method: 'DELETE' }), 'Sharing wasn’t stopped. Please try again.'); }
@@ -188,18 +217,27 @@ const shareActions = {
     changeShare(async () => { await api('shares', { method: 'POST', body: JSON.stringify({ viewer_email: p.email, name: p.name.slice(0, 40), role: 'partner', person: who, scopes }) }); say(`${p.name} can now see what you chose.`); }, 'That didn’t work. Please try again.');
   },
   invite: () => { closeCircle(); circleView = { invite: true, role: 'partner' }; drafts.new = ['workouts', 'habits']; },
-  'invite-setup': b => { circleView.setup = b.dataset.id; },
-  'invite-role': b => { circleView.role = b.dataset.id; customFor = ''; drafts.new = b.dataset.id === 'trainer' ? SCOPES.map(s => s[0]) : ['workouts', 'habits']; },
-  'invite-code': async () => {
-    const v = circleView; v.busy = true;
-    try { v.code = await rpc('create_invite', { person: who, role: v.role, scopes: drafts.new, minutes: 1440 }); if (circleView === v) watchInvite(); }
-    catch (e) { say(e instanceof TypeError ? 'You’re offline. Connect to the internet to make a code.' : 'Couldn’t make a code. Please try again.'); }
-    v.busy = false; if (circleView === v) { render(); scrollTo(0, 0); }
-  },
+  'invite-setup': b => { circleView.setup = b.dataset.id; if (b.dataset.id === 'code') makeCode(); },
+  'invite-open': () => { circleView.open = !circleView.open; },
+  'code-retry': () => { makeCode(); },
+  'invite-role': b => { circleView.role = b.dataset.id; customFor = ''; drafts.new = b.dataset.id === 'trainer' ? SCOPES.map(s => s[0]) : ['workouts', 'habits']; choicesChanged(); },
   'send-link': async () => {
-    const url = inviteLink(circleView.code), text = `Join my training circle. The link works once, within 24 hours.`;
-    try { if (navigator.share) await navigator.share({ title: 'Training plan', text, url }); else { await navigator.clipboard.writeText(url); say('Link copied. Paste it into a message.'); } }
-    catch (e) { if (e.name !== 'AbortError') say(`Copy this link: ${url}`); }
+    const v = circleView;
+    if (!v.code) {
+      v.busy = true;
+      try { v.code = await rpc('create_invite', { person: who, role: v.role, scopes: scopesOf('new'), minutes: 1440 }); }
+      catch (e) { if (circleView === v) say(e instanceof TypeError ? 'You’re offline. Connect to the internet to make a link.' : 'Couldn’t make a link. Please try again.'); }
+      v.busy = false; if (circleView !== v) return;
+      render(); if (!v.code) { scrollTo(0, 0); return; }
+      watchInvite();
+    }
+    const url = inviteLink(v.code), text = 'Join my training circle. The link works once, within 24 hours.';
+    try { if (navigator.share) await navigator.share({ title: 'Training plan', text, url }); else { await navigator.clipboard.writeText(url); say('Link copied. Paste it into a message.'); scrollTo(0, 0); } }
+    catch (e) {
+      if (e.name === 'AbortError') return;
+      // Some phones only open the share sheet straight after a tap; the link is ready for the next one.
+      say(e.name === 'NotAllowedError' && navigator.share ? 'Your link is ready. Tap Send the link again.' : `Copy this link: ${url}`); scrollTo(0, 0);
+    }
   },
   join: async () => {
     const j = joining; j.busy = true;
