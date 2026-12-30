@@ -3,7 +3,7 @@
 // the database only returns a row to the person who owns it.
 const API = 'https://mfbewxvxasjucuctulfs.supabase.co';
 const API_KEY = 'sb_publishable_lcDsvFi4MgSli-80IXY_ug_WBmWEm_f';
-const SESSION = 'training-session', CACHED = 'training-data';
+const SESSION = 'training-session', CACHED = 'training-data', GOOGLE = 'training-google';
 
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -50,8 +50,34 @@ async function signIn(email, password) {
   const r = await auth('token?grant_type=password', { email, password });
   const s = await r.json().catch(() => ({}));
   if (!r.ok) throw Error(r.status === 400 ? 'That email and password don’t match.' : 'Sign-in isn’t working right now. Try again in a few minutes.');
+  begin(s);
+}
+function begin(s) {
   if (readJson(CACHED)?.user !== s.user.id) localStorage.removeItem(CACHED);
   keepSession(s);
+}
+// Google sign-in (PKCE): the one-time code that comes back only works with the secret kept on this device.
+const base64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function googleSignIn() {
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  localStorage.setItem(GOOGLE, JSON.stringify(verifier));
+  location.assign(`${API}/auth/v1/authorize?${new URLSearchParams({ provider: 'google', redirect_to: new URL('./', location.href).href, code_challenge: challenge, code_challenge_method: 's256', prompt: 'select_account' })}`);
+}
+// Runs when Google sends the person back. Does nothing on an ordinary visit.
+async function finishGoogle() {
+  const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
+  const code = q.get('code'), error = q.get('error') || h.get('error');
+  if (!code && !error) return;
+  history.replaceState(null, '', location.pathname);
+  const verifier = readJson(GOOGLE); localStorage.removeItem(GOOGLE);
+  if (!verifier) { if (session()) return; throw Error('Sign-in didn’t finish. Tap Continue with Google to try again.'); }
+  if (error === 'access_denied') throw Error('Google sign-in was cancelled.');
+  const why = q.get('error_description') || h.get('error_description') || '';
+  if (error) throw Error(/database error/i.test(why) ? 'That Google account isn’t set up for this app yet. Try a different one.' : 'Google sign-in isn’t working right now. Use your password, or try again later.');
+  const r = await auth('token?grant_type=pkce', { auth_code: code, code_verifier: verifier });
+  if (!r.ok) throw Error('Sign-in didn’t finish. Tap Continue with Google to try again.');
+  begin(await r.json());
 }
 const locked = fn => navigator.locks ? navigator.locks.request('training-session', fn) : fn();
 const token = () => locked(async () => {
