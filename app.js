@@ -159,7 +159,7 @@ function limitOf(r) {
 }
 const limitBox = r => { const { best, note } = limitOf(r); return `<span class="limit"><b>${esc(best)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>`; };
 const resultList = a => `<ul class="results plain">${a.rows.map(r => `<li><span class="thumb">${picture(about({ name: r[0] }), r[0])}</span><b>${esc(r[0])}</b>${limitBox(r)}</li>`).join('')}</ul>`;
-// The same cards as a workout, with the limit where the sets would be. The limit shows only on the open card.
+// The same cards as a workout, with the limit where the sets would be. Closed cards show the weight and reps under the name; the open card shows them in the panel instead.
 const resultCards = s => (resultsOn(s)?.rows || []).map((r, i) => ({ id: `result${i}`, name: r[0], row: r, sets: 1 }));
 function limitPanel(r) {
   const { best, note } = limitOf(r), [first, ...rest] = best.split(' × '), sides = /^left (\d+), right (\d+)$/i.exec(rest[0] || '');
@@ -169,7 +169,7 @@ function limitPanel(r) {
 }
 function resultCard(e, open) {
   const a = about(e);
-  return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${e.id}"><button class="cardhead" data-act="card" data-id="${e.id}" aria-expanded="${open}"><span><b>${esc(e.name)}</b></span></button>
+  return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${e.id}"><button class="cardhead" data-act="card" data-id="${e.id}" aria-expanded="${open}"><span><b>${esc(e.name)}</b>${open ? '' : `<small>${esc(limitOf(e.row).best)}</small>`}</span></button>
     ${open ? `<div class="cardbody">${picture(a, e.name)}${facts(a)}${limitPanel(e.row)}</div>` : ''}</li>`;
 }
 function workoutDone(s) {
