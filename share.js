@@ -53,7 +53,7 @@ const scopeNames = list => SCOPES.filter(s => list.includes(s[0])).map(s => s[1]
 function circle() {
   const all = new Map(myShares.map(m => [m.viewer_email, { email: m.viewer_email, name: m.name, out: m }]));
   for (const s of sharedWithMe) all.set(s.email, { ...all.get(s.email), email: s.email, name: s.person.name, inc: s });
-  return [...all.values()].map((p, i) => ({ ...p, hue: FACES[i % FACES.length], role: p.out?.role === 'trainer' ? 'Trainer' : p.inc?.role === 'trainer' ? 'You train them' : 'Training partner' }));
+  return [...all.values()].map((p, i) => ({ ...p, hue: FACES[i % FACES.length], role: p.out?.role === 'trainer' ? 'Trainer' : p.inc?.role === 'trainer' ? 'You train them' : 'Training buddy' }));
 }
 const buddy = (n, hue, size) => `<span class="buddy ${hue} ${size || ''}">${face(n)}</span>`;
 const has = (p, k) => !!p.inc?.scopes.includes(k);
@@ -95,7 +95,7 @@ function circlePage() {
   const feed = everyone.filter(p => p.inc).flatMap(news).sort((a, b) => b.s.localeCompare(a.s)).slice(0, 12);
   const waitingFor = newPeople().map(m => `<section class="lilac"><h2>${esc(m.name)} joined!</h2><p>They can see your workouts. Want to share more?</p><button class="main" data-act="choose" data-id="${esc(m.viewer_email)}">Choose what ${esc(m.name)} sees</button></section>`).join('');
   return page('My circle', `<ul class="pals plain">${pal('', mine.part === 1 ? 5 : 4, 'hue0', mine.part, 'You', label(mine))}${pals.join('')}<li><button data-act="invite"><span class="halo add">${arrow('M12 5v14M5 12h14')}</span><b>Add</b><small>&nbsp;</small></button></li></ul>`,
-    `${waitingFor}${goal}${!everyone.length ? '<section class="lilac"><h2>Better together</h2><p>Add a training partner to share a weekly goal and see each other’s workouts, or add your trainer so they can follow along.</p><button class="main" data-act="invite">Add someone</button></section>' : ''}
+    `${waitingFor}${goal}${!everyone.length ? '<section class="lilac"><h2>Better together</h2><p>Add a training buddy to share a weekly goal and see each other’s workouts, or add your trainer so they can follow along.</p><button class="main" data-act="invite">Add someone</button></section>' : ''}
     ${everyone.filter(p => p.inc && !p.out && p.inc.role === 'partner' && !known().includes(p.email)).map(p => `<section class="lilac"><h2>${esc(p.name)} shares with you</h2><p>Let ${esc(p.name)} see yours too?</p><button class="main" data-act="circle-person" data-id="${esc(p.email)}">Share back</button></section>`).join('')}
     ${feed.map(f => `<button class="post" data-act="open-shared" data-id="${esc(f.p.inc.owner)}">${buddy(5, f.p.hue, 'mid')}<span><b>${esc(f.p.name)} ${esc(f.text)}</b><small>${esc(f.note)}</small></span>${arrow('M9 6l6 6-6 6')}</button>`).join('') || (everyone.some(p => p.inc) ? '<p class="muted note">When someone in your circle finishes a workout, it shows up here.</p>' : '')}`);
 }
@@ -119,7 +119,7 @@ function personPage(p) {
   const n = esc(p.name); if (!p.out) drafts[p.email] ||= ['workouts', 'habits'];
   return `<div class="hero">${backBar('My circle')}<div class="profile">${buddy(5, p.hue, 'big-b')}<div><h1>${n}</h1><p>${p.role}</p></div></div></div><div class="sheet">
     ${p.inc ? `<button class="main wide-btn" data-act="open-shared" data-id="${esc(p.inc.owner)}">${arrow('M4 19h16M6 16l4-5 4 3 5-8')}See ${n}’s history</button>` : p.role === 'Trainer' ? '' : `<p class="muted note">${n} isn’t sharing with you yet.</p>`}
-    ${!p.out && p.inc.role === 'trainer' ? `<p class="muted note">You’re their trainer, so there’s nothing to share back.</p>` : `${p.out ? `<h2 class="gap" id="role-label">${n} is…</h2><div class="roles" role="radiogroup" aria-labelledby="role-label">${[['partner', 'My partner'], ['trainer', 'My trainer']].map(([k, l]) =>
+    ${!p.out && p.inc.role === 'trainer' ? `<p class="muted note">You’re their trainer, so there’s nothing to share back.</p>` : `${p.out ? `<h2 class="gap" id="role-label">${n} is…</h2><div class="roles" role="radiogroup" aria-labelledby="role-label">${[['partner', 'My buddy'], ['trainer', 'My trainer']].map(([k, l]) =>
       `<button role="radio" data-act="person-role" data-id="${esc(p.email)}" data-i="${k}" aria-checked="${p.out.role === k}"><b>${l}</b></button>`).join('')}</div>` : ''}<h2 class="gap">What can ${n} see?</h2>${picker(p.email)}
     ${p.out ? '' : `<button class="main wide-btn" data-act="share-back" data-id="${esc(p.email)}">Share with ${n}</button>`}`}
     <button class="wide-btn stop" data-act="remove-person" data-id="${esc(p.email)}">Remove ${n} from my circle</button></div>`;
@@ -181,7 +181,7 @@ function chooseFor(email) {
 function choosePage() {
   const { choose: email, role } = circleView, p = circle().find(x => x.email === email); if (!p) { closeCircle(); return circlePage(); }
   const n = esc(p.name);
-  return `<div class="hero party">${partyFaces(p.hue)}<h1>You and ${n} are connected!</h1></div><div class="sheet"><h2 class="gap" id="role-label">${n} is…</h2><div class="roles three" role="radiogroup" aria-labelledby="role-label">${[['partner', 'My partner'], ['trainer', 'My trainer'], ['client', 'Someone I train']].map(([k, l]) =>
+  return `<div class="hero party">${partyFaces(p.hue)}<h1>You and ${n} are connected!</h1></div><div class="sheet"><h2 class="gap" id="role-label">${n} is…</h2><div class="roles three" role="radiogroup" aria-labelledby="role-label">${[['partner', 'My buddy'], ['trainer', 'My trainer'], ['client', 'Someone I train']].map(([k, l]) =>
     `<button role="radio" data-act="choose-role" data-id="${k}" aria-checked="${role === k}"><b>${l}</b></button>`).join('')}</div>
     ${role === 'client' ? `<p class="muted note gap">${n} won’t see your training. You’ll still see what ${n} shares with you.</p>` : `<h2 class="gap">What can ${n} see?</h2>${picker(email)}`}
     <button class="main wide-btn" data-act="choose-done" ${role !== 'client' && !scopesOf(email).length ? 'disabled' : ''}>Done</button></div>`;
@@ -200,7 +200,7 @@ async function checkInvite() {
   const code = readJson(INVITE); if (!code || !session() || !state || editing) return;
   try {
     const [i] = await rpc('preview_invite', { invite: code });
-    if (!i || i.mine) { localStorage.removeItem(INVITE); say(i ? 'That’s your own code. Ask your partner to scan it with their phone.' : 'That invite has expired or was already used. Ask for a new one.'); return; }
+    if (!i || i.mine) { localStorage.removeItem(INVITE); say(i ? 'That’s your own code. Ask your buddy to scan it with their phone.' : 'That invite has expired or was already used. Ask for a new one.'); return; }
     closeCircle(); joining = { ...i, code }; tab = 'circle'; viewing = null; render(); scrollTo(0, 0);
   } catch (e) { say('You have an invite waiting. Connect to the internet and open the app again.'); }
 }
