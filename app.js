@@ -447,7 +447,7 @@ document.addEventListener('click', ev => {
   // Rendering replaces the buttons, so put keyboard focus back where it was.
   const again = [...document.querySelectorAll(`[data-act="${act}"]`)].find(x => x.dataset.id === id && x.dataset.i === i && x.dataset.date === dt && x.dataset.tab === tb && !x.closest('[hidden]'));
   again?.focus({ preventScroll: true });
-  if (['tab', 'person', 'open', 'go-plan', 'edit', 'edit-save', 'copy', 'blank', 'view', 'open-shared', 'circle-home', 'circle-person', 'invite', 'invite-setup', 'join-no', 'share-back', 'share-stop'].includes(act)) scrollTo(0, 0);
+  if (['tab', 'person', 'open', 'go-plan', 'edit', 'edit-save', 'copy', 'blank', 'view', 'open-shared', 'circle-home', 'circle-person', 'invite', 'choose', 'choose-done', 'join-no', 'share-back', 'remove-person'].includes(act)) scrollTo(0, 0);
 });
 
 document.addEventListener('input', ev => {
