@@ -94,7 +94,7 @@ function installBox() {
 const showInstall = () => { const box = document.getElementById('install'); if (box) box.innerHTML = installBox(); };
 addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installPrompt = ev; showInstall(); });
 addEventListener('appinstalled', () => { installPrompt = null; const box = document.getElementById('install'); if (box) box.innerHTML = ''; say('Installed. Open it from your home screen.'); });
-const loginPage = () => page('Ready to train?', `<div class="faces" aria-hidden="true">${[5, 4, 3, 2, 1].map(n => face(n)).join('')}</div>`, `<section><h2>Sign in</h2><button class="google" data-act="google"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.3 5.5-4.8 7.2l7.7 6C44.4 38 47 31.9 47 24.6z"/><path d="M10.5 28.6a14.5 14.5 0 010-9.2l-8-6.2a24 24 0 000 21.6l8-6.2z"/><path d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg>Continue with Google</button><p class="muted or">or use your password</p><form id="login"><label class="grow">Email<input type="email" name="email" autocomplete="username" required></label>
+const loginPage = () => page('Ready to train?', `<div class="faces" aria-hidden="true">${[5, 4, 3, 2, 1].map(n => face(n)).join('')}</div>`, `${readJson(INVITE) ? '<section class="lilac"><h2>You’ve been invited!</h2><p>Sign in to join their training circle.</p></section>' : ''}<section><h2>Sign in</h2><button class="google" data-act="google"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.3 5.5-4.8 7.2l7.7 6C44.4 38 47 31.9 47 24.6z"/><path d="M10.5 28.6a14.5 14.5 0 010-9.2l-8-6.2a24 24 0 000 21.6l8-6.2z"/><path d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg>Continue with Google</button><p class="muted or">or use your password</p><form id="login"><label class="grow">Email<input type="email" name="email" autocomplete="username" required></label>
   <label class="grow">Password<input type="password" name="password" autocomplete="current-password" required></label><button class="main">Sign in</button></form></section><div id="install">${installBox()}</div>`);
 
 // Faces: 5 is happiest, 1 is hurting.
@@ -318,17 +318,14 @@ function historyPage(shared) {
       `<li><b>${esc(n)}</b><span>${esc([kg && kg !== '?' ? kg : '', reps && (isCount(reps) ? `${reps} reps` : reps)].filter(Boolean).join(' × ') || 'Not recorded')}</span>${note ? `<small>${esc(note)}</small>` : ''}</li>`).join('')}</ul></section>`).join('')}`);
 }
 function accountPage() {
-  const people = Object.entries(state.people);
-  return page('Who’s training?', '', `<ul class="people plain">${people.map(([k, p]) => `<li><button data-act="person" data-id="${esc(k)}" aria-pressed="${k === who}"><span class="avatar">${esc(p.name[0])}</span><span><b>${esc(p.name)}</b><small>${k === who ? 'Showing now on this device' : 'Tap to switch'}</small></span>${k === who ? tick : arrow('M9 6l6 6-6 6')}</button></li>`).join('')}</ul>
-    ${people.length > 1 ? '<p class="muted">Everyone listed here shares this sign-in, so each person can see the others’ entries.</p>' : ''}
-    ${sharingSections()}
-    <h2 class="gap">This account</h2>
-    <section><h2>Add someone without a sign-in</h2><p>For someone who’ll use this phone. They start with ${esc(me().name)}’s exercises, with the weights left blank.</p><form id="person-form"><label class="grow">Name<input name="name" required maxlength="40"></label><button class="main">Add</button></form></section>
-    ${people.length > 1 ? `<section><h2>Remove someone</h2><p>This deletes their plan and history.</p><div class="actions">${people.filter(([k]) => k !== who).map(([k, p]) => `<button data-act="person-delete" data-id="${esc(k)}">Remove ${esc(p.name)}</button>`).join('')}</div></section>` : ''}
-    <div id="install">${installBox()}</div>
-    <section><h2>Backup</h2><p>Your entries sync to your private account. A backup gives you your own copy too.</p>
-      <div class="actions"><button data-act="export">Download backup</button><label class="file">Restore backup<input type="file" id="import" accept=".json,application/json"></label></div></section>
-    <section><h2>Sign out</h2><p>This removes everyone’s plans and history from this device. They stay in your account.</p><button data-act="sign-out">Sign out</button></section>`);
+  const people = Object.entries(state.people), row = (icon, name, note) => `<span class="ico2">${arrow(icon)}</span><span><b>${name}</b>${note ? `<small>${note}</small>` : ''}</span>${arrow('M9 6l6 6-6 6')}`;
+  return `<div class="hero"><div class="profile">${buddy(5, 'hue0', 'big-b')}<div><h1>${esc(me().name)}</h1><p>Your account</p></div></div></div><div class="sheet">
+    ${people.length > 1 ? `<h2 class="gap">On this phone</h2><ul class="people plain">${people.map(([k, p]) => `<li><button data-act="person" data-id="${esc(k)}" aria-pressed="${k === who}"><span class="avatar">${esc(p.name[0])}</span><span><b>${esc(p.name)}</b><small>${k === who ? 'Showing now' : 'Tap to switch'}</small></span>${k === who ? tick : arrow('M9 6l6 6-6 6')}</button></li>`).join('')}</ul>
+    <div class="actions">${people.filter(([k]) => k !== who).map(([k, p]) => `<button data-act="person-delete" data-id="${esc(k)}">Remove ${esc(p.name)}</button>`).join('')}</div>` : ''}
+    <div class="group"><button class="row" data-act="tab" data-tab="circle">${row('M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-3.5 3-5 6-5s6 1.5 6 5M16 4.5a3.2 3.2 0 010 6.2M18 15.2c2 .7 3 2.2 3 4.8', 'My circle', 'Who can see your training')}</button>
+      <details class="install"><summary class="row">${row('M8 3h8v18H8zM11 18h2', 'Install on this phone', '')}</summary><div id="install">${installBox()}</div></details>
+      <details><summary class="row">${row('M12 4v11M7 11l5 5 5-5M5 20h14', 'Backup', 'Download or restore your data')}</summary><div class="actions"><button data-act="export">Download backup</button><label class="file">Restore backup<input type="file" id="import" accept=".json,application/json"></label></div></details>
+      <button class="row" data-act="sign-out">${row('M14 4H6v16h8M11 12h9M17 8l4 4-4 4', 'Sign out', 'Your data stays safe in your account')}</button></div></div>`;
 }
 
 function render() {
@@ -338,7 +335,7 @@ function render() {
   const chip = document.getElementById('who'); chip.hidden = !ready; if (ready) chip.innerHTML = `<span class="avatar">${esc(me().name[0])}</span>${esc(me().name)}`;
   if (!ready) { document.getElementById('app').innerHTML = session() ? page('Loading your plan…', '', '') : loginPage(); return; }
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
-  document.getElementById('app').innerHTML = { training: trainingPage, plan: planPage, history: () => sharer() ? sharedPage(sharer()) : historyPage(), account: accountPage }[tab]();
+  document.getElementById('app').innerHTML = { training: trainingPage, plan: planPage, history: () => sharer() ? sharedPage(sharer()) : historyPage(), circle: circlePage, account: accountPage }[tab]();
 }
 const leaveEdit = () => { if (editing && !confirm('Leave without saving your changes to this plan?')) return false; editing = null; return true; };
 function workEntry(id) {
@@ -371,7 +368,7 @@ function autoTick(el) {
 
 const actions = {
   ...shareActions,
-  tab: b => { if (!leaveEdit()) return; tab = b.dataset.tab; viewing = null; if (tab === 'history' || tab === 'account') loadShares(); if (tab === 'plan') week = weekOf(date); },
+  tab: b => { if (!leaveEdit()) return; tab = b.dataset.tab; viewing = null; closeCircle(); if (tab === 'history' || tab === 'circle') loadShares(); if (tab === 'plan') week = weekOf(date); },
   day: b => { date = b.dataset.date; openId = undefined; },
   move: b => { openId = undefined; date = clampDate(addDays(date, +b.dataset.n)); },
   open: b => { openId = undefined; date = b.dataset.date; tab = 'training'; sub = 'workout'; },
@@ -441,9 +438,9 @@ document.addEventListener('click', ev => {
   const was = document.querySelector('.sheetcard.open')?.dataset.card, face0 = document.querySelector('.daycard .face')?.getAttribute('class');
   actions[act](b); render(); animate(act, b, was, face0);
   // Rendering replaces the buttons, so put keyboard focus back where it was.
-  const again = [...document.querySelectorAll(`[data-act="${act}"]`)].find(x => x.dataset.id === id && x.dataset.i === i && x.dataset.date === dt && x.dataset.tab === tb);
+  const again = [...document.querySelectorAll(`[data-act="${act}"]`)].find(x => x.dataset.id === id && x.dataset.i === i && x.dataset.date === dt && x.dataset.tab === tb && !x.closest('[hidden]'));
   again?.focus({ preventScroll: true });
-  if (['tab', 'person', 'open', 'go-plan', 'edit', 'edit-save', 'copy', 'blank', 'view', 'open-shared'].includes(act)) scrollTo(0, 0);
+  if (['tab', 'person', 'open', 'go-plan', 'edit', 'edit-save', 'copy', 'blank', 'view', 'open-shared', 'circle-home', 'circle-person', 'invite', 'join-no', 'share-back', 'share-stop'].includes(act)) scrollTo(0, 0);
 });
 
 document.addEventListener('input', ev => {
@@ -491,14 +488,6 @@ document.addEventListener('submit', async ev => {
     catch (e) { say(e instanceof TypeError ? 'Couldn’t connect. Check your internet and try again.' : e.message); b.disabled = false; }
     return;
   }
-  if (ev.target.id === 'share-form') { ev.preventDefault(); addShare(ev.target); return; }
-  if (ev.target.id === 'person-form') {
-    ev.preventDefault();
-    const name = new FormData(ev.target).get('name').trim(); if (!name) return;
-    const plans = clone(me().plans);
-    for (const p of Object.values(plans)) for (const e of [...p.gym, ...p.home]) { e.weight = ''; delete e.flag; }
-    const id = newId(); state.people[id] = { name, plans, days: {}, todos: [], assessments: [] }; save(); render(); return;
-  }
   if (ev.target.id !== 'todo-form') return;
   ev.preventDefault();
   const f = new FormData(ev.target), text = f.get('text').trim(); if (!text) return;
@@ -519,10 +508,10 @@ function start() {
   const c = readJson(CACHED), s = session();
   state = base = null; rev = 0; forgetShares();
   if (s && c && c.user === s.user && valid(c.state)) { base = c.base; rev = c.rev; useState(c.state); } else render();
-  if (s) sync().then(() => loadShares());
+  if (s) sync().then(() => { loadShares(); checkInvite(); });
 }
 async function openApp() {
-  let problem = '';
+  let problem = ''; keepInvite();
   try { await finishGoogle(); } catch (e) { problem = e instanceof TypeError ? 'Couldn’t connect. Check your internet and try again.' : e.message; }
   start(); if (problem) say(problem);
 }
