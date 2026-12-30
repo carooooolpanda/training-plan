@@ -99,11 +99,11 @@ const loginPage = () => page('Ready to train?', peeking(), `${readJson(INVITE) ?
 
 // Faces: 5 is happiest, 1 is hurting. Classes: b body, k ink line, d dot, w white with an outline.
 const FACE = {
-  5: '<g class="b"><circle cx="36.5" cy="38" r="27.5"/><circle cx="83.5" cy="38" r="27.5"/><circle cx="36.5" cy="82" r="27.5"/><circle cx="83.5" cy="82" r="27.5"/><rect x="36.5" y="38" width="47" height="44"/></g><path class="k" d="M42.5 45a6.5 6.5 0 0 1 13 0M64.5 45a6.5 6.5 0 0 1 13 0"/><path class="w" d="M39.5 52h41q5.5 0 5.5 6a26 25 0 0 1-52 0q0-6 5.5-6z"/>',
+  5: '<g class="b"><circle cx="60" cy="63" r="32"/><circle cx="60.0" cy="34.0" r="24.5"/><circle cx="87.6" cy="54.0" r="24.5"/><circle cx="77.0" cy="86.5" r="24.5"/><circle cx="43.0" cy="86.5" r="24.5"/><circle cx="32.4" cy="54.0" r="24.5"/></g><path class="k" d="M42.5 47a6.5 6.5 0 0 1 13 0M64.5 47a6.5 6.5 0 0 1 13 0"/><path class="w" d="M39.5 54h41q5.5 0 5.5 6a26 25 0 0 1-52 0q0-6 5.5-6z"/>',
   4: '<circle class="b" cx="60" cy="60" r="50"/><circle class="d" cx="48" cy="47" r="3.8"/><path class="k" d="M63 46a7 7 0 0 1 14 0M34 54c12 18 42 16 53-3"/>',
   3: '<rect class="b" x="12" y="12" width="96" height="96" rx="30"/><circle class="d" cx="49" cy="53" r="3.8"/><circle class="d" cx="71" cy="53" r="3.8"/><path class="k" d="M43 66q17 1 34-3"/>',
   2: '<path class="b" d="M12 62a48 48 0 0 1 96 0v28a20 20 0 0 1-20 20H32a20 20 0 0 1-20-20z"/><path class="k" d="M41 53a7 7 0 0 0 14 0M65 53a7 7 0 0 0 14 0M35 45q8-1 12-7M85 45q-8-1-12-7M53 73a9 9 0 0 1 14 0"/>',
-  1: '<path class="b fat" d="M60 30l37 63H23z"/><circle class="w" cx="45" cy="57" r="12"/><circle class="d" cx="49" cy="60" r="4"/><circle class="w" cx="66" cy="59" r="9"/><circle class="d" cx="63" cy="61" r="3.5"/><path class="k" d="M31 78C32 84 33 88 37 88C42 88 42 80 47 80C53 80 52 95 58 95C64 95 62 82 68 82C72 82 73 88 77 88C84 88 84 76 86 62M81 53q7-1 11 5"/>',
+  1: '<path class="b fat" d="M60 30l37 63H23z"/><circle class="w" cx="45" cy="55" r="12"/><circle class="d" cx="49" cy="58" r="4"/><circle class="w" cx="67" cy="56" r="9"/><circle class="d" cx="64" cy="58" r="3.5"/><path class="k" d="M33 91c3-9 9-9 12-3s9 4 11-4 8-9 12-4 9 1 10-6 4-8 8-8"/>',
 };
 const face = n => `<svg class="face f${n}" viewBox="0 0 120 120" aria-hidden="true">${FACE[n]}</svg>`;
 // All five peek over the sign-in card. Each is [face, centre x, centre y, size, turn], back to front; sizes differ slightly so the shapes look equal.
