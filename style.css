@@ -43,3 +43,4 @@ fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; 
 article { border-top: 1px solid var(--line); padding: 14px 0; } .diary { white-space: pre-wrap; overflow-wrap: anywhere; }
 #sync { font-size: .85rem; color: var(--muted); margin: 0 0 0 auto; }
 .login { max-width: 420px; margin: 24px auto; } .login label { width: 100%; }
+[hidden] { display: none !important; }
