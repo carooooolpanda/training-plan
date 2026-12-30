@@ -97,16 +97,23 @@ addEventListener('appinstalled', () => { installPrompt = null; const box = docum
 const loginPage = () => page('Ready to train?', `<div class="faces" aria-hidden="true">${[5, 4, 3, 2, 1].map(n => face(n)).join('')}</div>`, `${readJson(INVITE) ? '<section class="lilac"><h2>You’ve been invited!</h2><p>Sign in to join their training circle.</p></section>' : ''}<section><h2>Sign in</h2><button class="google" data-act="google"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.3 5.5-4.8 7.2l7.7 6C44.4 38 47 31.9 47 24.6z"/><path d="M10.5 28.6a14.5 14.5 0 010-9.2l-8-6.2a24 24 0 000 21.6l8-6.2z"/><path d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg>Continue with Google</button><p class="muted or">or use your password</p><form id="login"><label class="grow">Email<input type="email" name="email" autocomplete="username" required></label>
   <label class="grow">Password<input type="password" name="password" autocomplete="current-password" required></label><button class="main">Sign in</button></form></section><div id="install">${installBox()}</div>`);
 
-// Faces: 5 is happiest, 1 is hurting.
-function face(n) {
-  const eyes = { 5: 'M10 18q3-5 6 0M24 18q3-5 6 0', 4: 'M13 16v2M27 16v2', 3: 'M13 17h.1M27 17h.1', 2: 'M9 15l6-3M31 15l-6-3M13 19h.1M27 19h.1', 1: 'M10 14l5 3-5 3M30 14l-5 3 5 3' }[n];
-  const mouth = { 5: 'M11 24q9 10 18 0', 4: 'M13 25q7 5 14 0', 3: 'M14 27h12', 2: 'M14 29q6-5 12 0', 1: 'M13 30q3.5-5 7 0t7 0' }[n];
-  return `<svg class="face f${n}" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="${n > 3 ? 20 : 12}"/><path d="${eyes}${mouth}"/></svg>`;
-}
+// Faces: 5 is happiest, 1 is hurting. Classes: b body, k ink line, d dot, w white with an outline.
+const FACE = {
+  5: '<g transform="rotate(-12 60 60)"><g class="b"><circle cx="36.5" cy="38" r="27.5"/><circle cx="83.5" cy="38" r="27.5"/><circle cx="36.5" cy="82" r="27.5"/><circle cx="83.5" cy="82" r="27.5"/><rect x="36.5" y="38" width="47" height="44"/></g><path class="k" d="M42.5 45a6.5 6.5 0 0 1 13 0M64.5 45a6.5 6.5 0 0 1 13 0"/><path class="w" d="M39.5 52h41q5.5 0 5.5 6a26 25 0 0 1-52 0q0-6 5.5-6z"/></g>',
+  4: '<circle class="b" cx="60" cy="60" r="50"/><circle class="d" cx="48" cy="47" r="3.8"/><path class="k" d="M63 46a7 7 0 0 1 14 0M34 54c12 18 42 16 53-3"/>',
+  3: '<rect class="b" x="12" y="12" width="96" height="96" rx="30"/><circle class="d" cx="49" cy="53" r="3.8"/><circle class="d" cx="71" cy="53" r="3.8"/><path class="k" d="M43 66q17 1 34-3"/>',
+  2: '<path class="b" d="M12 62a48 48 0 0 1 96 0v28a20 20 0 0 1-20 20H32a20 20 0 0 1-20-20z"/><path class="k" d="M41 53a7 7 0 0 0 14 0M65 53a7 7 0 0 0 14 0M35 45q8-1 12-7M85 45q-8-1-12-7M53 73a9 9 0 0 1 14 0"/>',
+  1: '<path class="b fat" d="M60 30l37 63H23z"/><circle class="w" cx="45" cy="57" r="12"/><circle class="d" cx="49" cy="60" r="4"/><circle class="w" cx="66" cy="59" r="9"/><circle class="d" cx="63" cy="61" r="3.5"/><path class="k" d="M31 78C32 84 33 88 37 88C42 88 42 80 47 80C53 80 52 95 58 95C64 95 62 82 68 82C72 82 73 88 77 88C84 88 84 76 86 62M81 53q7-1 11 5"/>',
+};
+const face = n => `<svg class="face f${n}" viewBox="0 0 120 120" aria-hidden="true">${FACE[n]}</svg>`;
+const MOODS = [['great', 'Great', 5], ['good', 'Good', 4], ['okay', 'Okay', 3], ['low', 'Low', 2], ['rough', 'Rough', 1]];
+const moodOf = d => MOODS.find(m => m[0] === d.mood);
+const moodPicker = d => `<li class="tile wide plainwhite"><b id="mood-label">How do you feel?</b><div class="moods${moodOf(d) ? ' picked' : ''}" role="group" aria-labelledby="mood-label">${MOODS.map(([id, name, n]) =>
+  `<button data-act="mood" data-id="${id}" aria-pressed="${d.mood === id}">${face(n)}${name}</button>`).join('')}</div></li>`;
 const ring = (n, of) => `<svg class="ring" viewBox="0 0 48 48" role="img" aria-label="${n} of ${of} done"><circle cx="24" cy="24" r="20"/><circle class="fill" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="${of ? n / of * 100 : 0} 100" transform="rotate(-90 24 24)"/><text x="24" y="25">${n}/${of}</text></svg>`;
 const bar = p => `<svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6"/><rect class="fill" width="${Math.min(100, p * 100)}" height="6"/></svg>`;
 
-const blankDay = () => ({ type: '', work: {}, steps: '', water: false, protein: false, sessionDone: false, knee: '', after: '', next: '' });
+const blankDay = () => ({ type: '', mood: '', work: {}, steps: '', water: false, protein: false, sessionDone: false, knee: '', after: '', next: '' });
 const getDay = s => me().days[s] || blankDay();
 const editDay = s => me().days[s] ||= blankDay();
 const typeFor = s => getDay(s).type || me().plans[weekOf(s)]?.schedule[weekday(s)] || '';
@@ -185,6 +192,7 @@ const tile = (key, cls, title, text, on, icon) => `<li class="tile ${cls} ${on ?
 function habitCards(d) {
   const list = [...me().todos].sort((a, b) => a.done - b.done || (a.due || '9').localeCompare(b.due || '9'));
   return `<ul class="bento plain">
+    ${moodPicker(d)}
     <li class="tile wide peach"><label>Steps today<input class="huge" type="number" min="0" inputmode="numeric" placeholder="0" data-day="steps" value="${esc(d.steps)}"></label><div id="step-bar">${bar(d.steps / state.program.stepGoal || 0)}</div><p id="step-note">${stepNote(d.steps)}</p></li>
     ${tile('water', 'sky', 'Water', 'Stay hydrated', d.water, 'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z')}
     ${tile('protein', 'lemon', 'Protein', 'Small, frequent meals', d.protein, 'M12 3c4 0 7 7 7 11a7 7 0 01-14 0c0-4 3-11 7-11z')}
@@ -251,7 +259,7 @@ const planView = plan => `<ol class="sched plain">${DAYS.map((n, i) => `<li clas
     <section><h2>Home workout</h2>${planRows(plan.home)}</section>
     ${plan.notes.length ? `<section class="lilac"><h2>Trainer’s notes</h2><ul>${plan.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></section>` : ''}`;
 
-const hasEntry = d => d.steps || d.water || d.protein || d.sessionDone || d.knee !== '' || d.after || d.next
+const hasEntry = d => moodOf(d) || d.steps || d.water || d.protein || d.sessionDone || d.knee !== '' || d.after || d.next
   || Object.values(d.work).some(touched);
 const dayEntries = () => Object.keys(me().days).filter(s => hasEntry(me().days[s])).sort().reverse();
 const setLine = (w, i) => { const kg = typed(w, 'kg', i), rp = typed(w, 'rp', i), ang = typed(w, 'ang', i); return [kg && `${kg} kg`, ang && `${ang}°`, rp ? `${rp} ${isTimed(w.name) ? 'sec' : 'reps'}` : (w.planReps && !isCount(w.planReps) ? w.planReps.toLowerCase() : '')].filter(Boolean).join(' × '); };
@@ -276,7 +284,7 @@ function weekFacts(n) {
 function weekText(n) {
   return [`${me().name}: training week ${n}`, weekFacts(n).join(' · '), ...dayEntries().filter(s => weekOf(s) === n).reverse().map(s => {
     const { d, work, facts } = dayLines(s);
-    return [`\n${pretty(s)}: ${typeFor(s) || 'No plan'}${workoutDone(s) ? ' (completed)' : ''}`, ...work.map(x => `- ${x}`), facts.join(' · '), d.after && `After: ${d.after}`, d.next && `Day after: ${d.next}`].filter(Boolean).join('\n');
+    return [`\n${pretty(s)}: ${typeFor(s) || 'No plan'}${workoutDone(s) ? ' (completed)' : ''}`, ...work.map(x => `- ${x}`), moodOf(d) && `Felt ${d.mood}`, facts.join(' · '), d.after && `After: ${d.after}`, d.next && `Day after: ${d.next}`].filter(Boolean).join('\n');
   })].join('\n');
 }
 // One row per planned exercise, plus anything logged that is no longer in the plan. Opening a row shows each set.
@@ -311,7 +319,7 @@ function historyPage(shared) {
     <p>${esc(weekFacts(n).slice(can('workouts') ? 0 : 1).join(' · '))}</p>${days.filter(s => weekOf(s) === n).map(s => { const { d, facts } = dayLines(s);
       return `<article><div class="dayhead"><h3>${pretty(s)}</h3>${shared ? '' : `<button data-act="open" data-date="${s}">Edit day</button>`}</div>
       ${can('workouts') ? `<p><b>${esc(typeFor(s) || 'No plan')}</b>${workoutDone(s) ? ' ✓ Completed' : ''}</p>` : ''}${checklist(s)}
-      ${facts.length ? `<p class="muted">${esc(facts.join(' · '))}</p>` : ''}${d.after ? `<p class="diary"><b>After:</b> ${esc(d.after)}</p>` : ''}${d.next ? `<p class="diary"><b>Day after:</b> ${esc(d.next)}</p>` : ''}</article>`; }).join('')}</section>`).join('')
+      ${moodOf(d) ? `<p class="felt">${face(moodOf(d)[2])} Felt ${d.mood}</p>` : ''}${facts.length ? `<p class="muted">${esc(facts.join(' · '))}</p>` : ''}${d.after ? `<p class="diary"><b>After:</b> ${esc(d.after)}</p>` : ''}${d.next ? `<p class="diary"><b>Day after:</b> ${esc(d.next)}</p>` : ''}</article>`; }).join('')}</section>`).join('')
       || '<section><h2>Nothing logged yet</h2><p>' + (shared ? 'Check back after their next workout.' : 'Finish a card on the Training page and it will show up here.') + '</p></section>'}
     ${shared && me().plans[now] ? `<h2 class="gap">Plan for week ${now}</h2>${planView(me().plans[now])}` : ''}
     ${me().assessments.map(a => `<section><h2>Assessment</h2><p class="muted">${esc(a.title)}</p><ul class="results plain">${a.rows.map(([n, kg, reps, note]) =>
@@ -384,6 +392,7 @@ const actions = {
     openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; save(); },
   card: b => { const list = listFor(date, typeFor(date)); openId = current(list, getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
   'no-pain': () => { editDay(date).knee = '0'; save(); },
+  mood: b => { const d = editDay(date); d.mood = d.mood === b.dataset.id ? '' : b.dataset.id; save(); }, // tap again to clear
   sub: b => { sub = b.dataset.id; },
   habit: b => { const d = editDay(date); d[b.dataset.id] = !d[b.dataset.id]; save(); },
   person: b => { if (!leaveEdit()) return; who = b.dataset.id; localStorage.setItem('training-person', who); openId = undefined; },
@@ -423,7 +432,7 @@ function animate(act, b, was, face0) {
   const app = document.getElementById('app');
   if (['tab', 'person', 'sub', 'day', 'move', 'open'].includes(act)) app.querySelector(act === 'sub' ? '.stack, .bento, .solo' : '.sheet')?.classList.add('rise');
   if (['day', 'move', 'tab', 'open'].includes(act)) app.querySelector('.daycard')?.classList.add('swing');
-  if (['set', 'habit', 'todo'].includes(act)) [...app.querySelectorAll(`[data-act="${act}"][aria-pressed=true]`)].find(x => x.dataset.id === b.dataset.id && x.dataset.i === b.dataset.i)?.classList.add('pop');
+  if (['set', 'habit', 'todo', 'mood'].includes(act)) [...app.querySelectorAll(`[data-act="${act}"][aria-pressed=true]`)].find(x => x.dataset.id === b.dataset.id && x.dataset.i === b.dataset.i)?.classList.add('pop');
   const f = app.querySelector('.daycard .face'); if (f && face0 && act === 'set' && f.getAttribute('class') !== face0) f.classList.add('pop');
   const card = app.querySelector('.sheetcard.open');
   if (card && card.dataset.card !== was && (act === 'card' || act === 'set')) {
