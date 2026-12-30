@@ -108,16 +108,17 @@ function expected(w, k, i, plan) { for (let n = i - 1; n >= 0; n--) if (typed(w,
 const touched = w => setsDone(w) > 0 || [w.kg, w.rp, w.ang].some(o => Object.values(o || {}).some(Boolean));
 const usesWeight = (e, a) => !!e.weight || !/^(no equipment|a wall|.*\bmat)$/i.test(a.equipment);
 const isCount = s => /^\d/.test(s || '');
-// Wall sits are logged as knee angle (w.ang) and seconds (kept in w.rp) instead of weight and reps.
+// Holds are logged in seconds (kept in w.rp) instead of reps. Wall sits also log the knee angle (w.ang).
 const isHold = name => /wall sit/i.test(name || '');
-const amount = (name, n) => isCount(n) ? `${n} ${isHold(name) ? 'sec' : 'reps'}` : n;
+const isTimed = name => isHold(name) || /\bplanks?\b(?!.*(tap|jack))/i.test(name || '');
+const amount = (name, n) => isCount(n) ? `${n} ${isTimed(name) ? 'sec' : 'reps'}` : n;
 // The angle to suggest: the last one logged before this day.
 function lastAngle(id) {
   for (const s of Object.keys(me().days).filter(s => s < date).sort().reverse()) { const v = Object.values(me().days[s].work[id]?.ang || {}).filter(Boolean).pop(); if (v) return v; }
   return '';
 }
 const planned = (e, k) => k === 'kg' ? e.weight : k === 'ang' ? lastAngle(e.id) : isCount(e.reps) ? e.reps : '';
-const hintFor = (e, k) => k === 'kg' ? '–' : k === 'ang' ? 'e.g. 45' : isHold(e.name) ? 'How long?' : 'How many?';
+const hintFor = (e, k) => k === 'kg' ? '–' : k === 'ang' ? 'e.g. 45' : isTimed(e.name) ? 'How long?' : 'How many?';
 const setsDone = w => (w?.sets || []).filter(Boolean).length;
 const target = e => [e.weight && `${e.weight} kg`, amount(e.name, e.reps), `${e.sets} ${e.sets == 1 ? 'set' : 'sets'}`].filter(Boolean).join(' · ');
 function workoutDone(s) {
@@ -145,8 +146,8 @@ const facts = a => a.equipment || a.main.length ? `<div class="facts"><dl>${a.eq
 function setLog(e, w, a) {
   const id = esc(e.id), hold = isHold(e.name), kg = !hold && usesWeight(e, a);
   const field = (k, i, label) => `<input data-work="${k}" data-id="${id}" data-i="${i}" value="${esc(typed(w, k, i))}" placeholder="${esc(expected(w, k, i, planned(e, k)) || hintFor(e, k))}" aria-label="Set ${i + 1} ${label}" ${k !== 'kg' ? 'inputmode="numeric"' : ''}>`;
-  return `<table class="log ${kg || hold ? '' : 'nokg'}"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : hold ? '<th>Angle °</th>' : ''}<th>${hold ? 'Seconds' : 'Reps'}</th><th>Done</th></tr></thead><tbody>${Array.from({ length: e.sets }, (_, i) =>
-    `<tr><td>${i + 1}</td>${kg ? `<td>${field('kg', i, 'weight in kg')}</td>` : hold ? `<td>${field('ang', i, 'knee angle in degrees')}</td>` : ''}<td>${field('rp', i, hold ? 'seconds' : 'reps')}</td>
+  return `<table class="log ${kg || hold ? '' : 'nokg'}"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : hold ? '<th>Angle °</th>' : ''}<th>${isTimed(e.name) ? 'Seconds' : 'Reps'}</th><th>Done</th></tr></thead><tbody>${Array.from({ length: e.sets }, (_, i) =>
+    `<tr><td>${i + 1}</td>${kg ? `<td>${field('kg', i, 'weight in kg')}</td>` : hold ? `<td>${field('ang', i, 'knee angle in degrees')}</td>` : ''}<td>${field('rp', i, isTimed(e.name) ? 'seconds' : 'reps')}</td>
       <td><button data-act="set" data-id="${id}" data-i="${i}" aria-pressed="${!!w.sets?.[i]}" aria-label="${esc(e.name)} set ${i + 1} done">${tick}</button></td></tr>`).join('')}</tbody></table>${hold ? '<p class="muted">90° is thighs level with the floor. A smaller number means sitting higher up the wall.</p>' : ''}`;
 }
 // The workout is a stack of cards with one open: the one you picked, or else the first unfinished one.
@@ -236,7 +237,7 @@ function planPage() {
 const hasEntry = d => d.steps || d.water || d.protein || d.sessionDone || d.knee !== '' || d.after || d.next
   || Object.values(d.work).some(touched);
 const dayEntries = () => Object.keys(me().days).filter(s => hasEntry(me().days[s])).sort().reverse();
-const setLine = (w, i) => { const kg = typed(w, 'kg', i), rp = typed(w, 'rp', i), ang = typed(w, 'ang', i); return [kg && `${kg} kg`, ang && `${ang}°`, rp ? `${rp} ${isHold(w.name) ? 'sec' : 'reps'}` : (w.planReps && !isCount(w.planReps) ? w.planReps.toLowerCase() : '')].filter(Boolean).join(' × '); };
+const setLine = (w, i) => { const kg = typed(w, 'kg', i), rp = typed(w, 'rp', i), ang = typed(w, 'ang', i); return [kg && `${kg} kg`, ang && `${ang}°`, rp ? `${rp} ${isTimed(w.name) ? 'sec' : 'reps'}` : (w.planReps && !isCount(w.planReps) ? w.planReps.toLowerCase() : '')].filter(Boolean).join(' × '); };
 function workLine(w) {
   const on = (w.sets || []).map((x, i) => x ? i : -1).filter(i => i >= 0), lines = on.map(i => setLine(w, i));
   const count = `${on.length} ${on.length === 1 ? 'set' : 'sets'}`;
@@ -271,7 +272,7 @@ function checklist(s) {
     const goal = { weight: w.planWeight ?? e.weight, reps: w.planReps ?? e.reps };
     return `<details data-key="${esc(key)}" ${openRows.has(key) ? 'open' : ''}><summary><span class="thumb">${picture(a, e.name)}</span><span class="nm"><b>${esc(e.name)}</b><small>${esc(isSimple(e.id) ? e.note.split('. ')[0] : [goal.weight && `${goal.weight} kg`, amount(e.name, goal.reps)].filter(Boolean).join(' × '))}</small></span>
       <span class="dots" role="img" aria-label="${setsDone(w)} of ${n} done">${Array.from({ length: n }, (_, i) => `<i class="${w.sets?.[i] ? 'on' : ''}">${w.sets?.[i] ? tick : n > 1 ? i + 1 : ''}</i>`).join('')}</span></summary>
-      <div class="more">${facts(a)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : `<table class="log read"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : hold ? '<th>Angle °</th>' : ''}<th>${hold ? 'Seconds' : 'Reps'}</th><th>Done</th></tr></thead><tbody>${Array.from({ length: n }, (_, i) =>
+      <div class="more">${facts(a)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : `<table class="log read"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : hold ? '<th>Angle °</th>' : ''}<th>${isTimed(e.name) ? 'Seconds' : 'Reps'}</th><th>Done</th></tr></thead><tbody>${Array.from({ length: n }, (_, i) =>
         `<tr><td>${i + 1}</td>${kg || hold ? `<td>${esc(typed(w, hold ? 'ang' : 'kg', i) || '–')}</td>` : ''}<td>${esc(typed(w, 'rp', i) || (w.sets?.[i] && w.planReps && !isCount(w.planReps) ? w.planReps : '–'))}</td><td>${w.sets?.[i] ? tick + '<span class="sr">Yes</span>' : 'No'}</td></tr>`).join('')}</tbody></table>`}</div></details>`; }).join('')}</div>`;
 }
 // The whole program at a glance: a column per week, a square per day.
@@ -323,21 +324,22 @@ function workEntry(id) {
   return editDay(date).work[id] ||= { name: e.name, planWeight: e.weight, planReps: e.reps, sets: [], kg: {}, rp: {} };
 }
 
-// A wall sit set ticks itself once it has an angle and a time, and unticks if the time is cleared.
+// Without weights, a set ticks itself once its reps or time is typed (wall sits need an angle too), and unticks if that is cleared.
 let autoTicked = { key: '', at: 0 };
 function autoTick(el) {
   const { id, work } = el.dataset, i = +el.dataset.i, e = listFor(date, typeFor(date)).find(x => x.id === id);
-  if (!e || !isHold(e.name)) return;
-  const w = workEntry(id), angle = typed(w, 'ang', i) || expected(w, 'ang', i, planned(e, 'ang')), on = !!(angle && typed(w, 'rp', i));
+  if (!e) return;
+  const hold = isHold(e.name); if (!hold && usesWeight(e, about(e))) return;
+  const w = workEntry(id), angle = hold && (typed(w, 'ang', i) || expected(w, 'ang', i, planned(e, 'ang'))), on = !!((angle || !hold) && typed(w, 'rp', i));
   if (on === !!w.sets[i] || (!on && work !== 'rp')) return;
   for (let n = 0; n < i; n++) w.sets[n] ??= false;
   w.sets[i] = on;
-  if (on) { (w.ang ||= {})[i] = angle; autoTicked = { key: `${date} ${id} ${i}`, at: Date.now() }; }
+  if (on) { if (hold) (w.ang ||= {})[i] = angle; autoTicked = { key: `${date} ${id} ${i}`, at: Date.now() }; }
   if (setsDone(w) < e.sets) openId = id; else openId = undefined;
   save();
   // Update in place so the next field keeps its focus; the page redraws once typing is finished.
   const card = el.closest('[data-card]');
-  if (on) card.querySelector(`[data-work="ang"][data-i="${i}"]`).value = angle;
+  if (on && hold) card.querySelector(`[data-work="ang"][data-i="${i}"]`).value = angle;
   card.querySelector(`[data-act="set"][data-i="${i}"]`).setAttribute('aria-pressed', on);
   card.querySelector('.ring').outerHTML = ring(Math.min(setsDone(w), e.sets), e.sets);
   stale = true;
