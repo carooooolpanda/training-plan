@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://mfbewxvxasjucuctulfs.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#2947c2">
@@ -16,14 +16,17 @@
 <header>
   <h1>Training plan</h1>
   <p id="sync" role="status"></p>
-  <nav aria-label="Pages" hidden>
-    <button data-act="tab" data-tab="today">Day</button>
-    <button data-act="tab" data-tab="plan">Plan</button>
-    <button data-act="tab" data-tab="log">Log</button>
-  </nav>
+  <button id="who" data-act="tab" data-tab="account" title="Switch person" hidden></button>
 </header>
 <p id="message" role="status" hidden></p>
 <main id="app"></main>
+<nav aria-label="Pages" hidden>
+  <button data-act="tab" data-tab="training"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6M7 6v12M17 6v12M20 9v6M7 12h10"/></svg>Training</button>
+  <button data-act="tab" data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v15H5zM5 10h14M9 3v4M15 3v4"/></svg>Plan</button>
+  <button data-act="tab" data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 16l4-5 4 3 5-8"/></svg>History</button>
+  <button data-act="tab" data-tab="account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Account</button>
+</nav>
+<script src="library.js"></script>
 <script src="sync.js"></script>
 <script src="app.js"></script>
 </body>
