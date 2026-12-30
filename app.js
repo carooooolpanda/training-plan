@@ -324,22 +324,23 @@ function workEntry(id) {
   return editDay(date).work[id] ||= { name: e.name, planWeight: e.weight, planReps: e.reps, sets: [], kg: {}, rp: {} };
 }
 
-// Without weights, a set ticks itself once its reps or time is typed (wall sits need an angle too), and unticks if that is cleared.
+// A set ticks itself once its reps or time is typed, and unticks if that is cleared. Weighted sets also need a weight,
+// and wall sits an angle; a suggested one counts and is saved with the set.
 let autoTicked = { key: '', at: 0 };
 function autoTick(el) {
   const { id, work } = el.dataset, i = +el.dataset.i, e = listFor(date, typeFor(date)).find(x => x.id === id);
   if (!e) return;
-  const hold = isHold(e.name); if (!hold && usesWeight(e, about(e))) return;
-  const w = workEntry(id), angle = hold && (typed(w, 'ang', i) || expected(w, 'ang', i, planned(e, 'ang'))), on = !!((angle || !hold) && typed(w, 'rp', i));
+  const also = isHold(e.name) ? 'ang' : usesWeight(e, about(e)) ? 'kg' : '';
+  const w = workEntry(id), value = also && (typed(w, also, i) || expected(w, also, i, planned(e, also))), on = !!((value || !also) && typed(w, 'rp', i));
   if (on === !!w.sets[i] || (!on && work !== 'rp')) return;
   for (let n = 0; n < i; n++) w.sets[n] ??= false;
   w.sets[i] = on;
-  if (on) { if (hold) (w.ang ||= {})[i] = angle; autoTicked = { key: `${date} ${id} ${i}`, at: Date.now() }; }
+  if (on) { if (also) (w[also] ||= {})[i] = value; autoTicked = { key: `${date} ${id} ${i}`, at: Date.now() }; }
   if (setsDone(w) < e.sets) openId = id; else openId = undefined;
   save();
   // Update in place so the next field keeps its focus; the page redraws once typing is finished.
   const card = el.closest('[data-card]');
-  if (on && hold) card.querySelector(`[data-work="ang"][data-i="${i}"]`).value = angle;
+  if (on && also) card.querySelector(`[data-work="${also}"][data-i="${i}"]`).value = value;
   card.querySelector(`[data-act="set"][data-i="${i}"]`).setAttribute('aria-pressed', on);
   card.querySelector('.ring').outerHTML = ring(Math.min(setsDone(w), e.sets), e.sets);
   stale = true;
