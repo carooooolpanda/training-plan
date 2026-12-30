@@ -2,9 +2,9 @@
 // The circle: each person chooses who can see their training, and which parts. The database does the filtering
 // (shared_with_me), so anything switched off never reaches the other person's device.
 const SCOPES = [['workouts', 'Workouts', 'Plan, weights, reps, times', 'M4 12h2M18 12h2M7 7v10M17 7v10M7 12h10'], ['habits', 'Daily habits', 'Steps, water, protein', 'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z'],
-  ['knee', 'Knee pain', 'Your 0 to 10 rating', 'M3 12h4l3-7 4 14 3-7h4'], ['diary', 'How I felt', 'Your notes after training', 'M5 4h14v16H5zM8 9h8M8 13h6'], ['assessments', 'Assessments', 'Results from your trainer', 'M4 19h16M7 16v-5M12 16V6M17 16v-8']];
+  ['knee', 'Knee pain', 'Your 0 to 10 rating', 'M3 12h4l3-7 4 14 3-7h4'], ['diary', 'How I felt', 'Your mood and notes after training', 'M5 4h14v16H5zM8 9h8M8 13h6'], ['assessments', 'Assessments', 'Results from your trainer', 'M4 19h16M7 16v-5M12 16V6M17 16v-8']];
 const LEVELS = [['workouts', 'Workouts', 'Plan, weights, reps, times', ['workouts']], ['habits', 'Workouts + habits', 'Also steps, water, protein', ['workouts', 'habits']],
-  ['all', 'Everything', 'Also knee pain, notes, assessments', SCOPES.map(s => s[0])]];
+  ['all', 'Everything', 'Also knee pain, mood, notes, assessments', SCOPES.map(s => s[0])]];
 const INVITE = 'training-invite', FACES = ['hue1', 'hue2', 'hue3', 'hue4', 'hue5'];
 let myShares = [], sharedWithMe = [], viewing = null, sharesAt = 0;
 let circleView = null, joining = null, connected = null, drafts = {}, customFor = '', watching = 0;
