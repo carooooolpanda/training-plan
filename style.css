@@ -38,8 +38,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .f5 { --body: #ff8cc3; } .f4 { --body: #ffc933; } .f3 { --body: #5fcfae; } .f2 { --body: #5bb4ff; } .f1 { --body: #ff8a4f; }
 .moods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin: 12px -10px -6px; } .moods button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 2px; border-radius: 20px; background: none; font-size: .85rem; } .moods .face { width: 100%; max-width: 58px; } .picked [aria-pressed=false] .face { opacity: .4; } .moods [aria-pressed=true] { background: var(--page); box-shadow: inset 0 0 0 2px var(--ink); }
 .felt { display: flex; align-items: center; gap: 8px; font-weight: 600; } .felt .face { width: 32px; }
-/* Each shape is a different width, so the margins even out the visible gaps and line the ends up with the title */
-.faces { display: flex; max-width: 440px; } .faces .face { flex: none; width: 22.47%; margin-left: -.94%; } .faces .f4 { margin-left: -1.69%; } .faces .f3 { margin-left: -3%; } .faces .f2 { margin-left: -3.37%; } .faces .f1 { margin-left: -2.25%; }
+.faces { display: block; width: 100%; max-width: 440px; margin: 26px auto 0; overflow: visible; } .hero:has(.faces) { padding-bottom: 0; } .hero:has(.faces) + .sheet::before, .hero:has(.faces) + .sheet::after { display: none; }
 
 .subtabs { display: grid; grid-template-columns: 1fr 1fr; background: #fff; border-radius: 99px; padding: 5px; margin-bottom: 18px; } .subtabs button { background: none; padding: 8px; } .subtabs [aria-pressed=true] { background: var(--ink); color: #fff; } .subtabs small { opacity: .75; margin-left: 4px; font-variant-numeric: tabular-nums; }
 
