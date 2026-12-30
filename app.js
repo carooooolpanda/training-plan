@@ -343,7 +343,7 @@ function render() {
   stale = false;
   const ready = !!(session() && state);
   document.querySelector('nav').hidden = !ready;
-  const chip = document.getElementById('who'); chip.hidden = !ready; if (ready) chip.innerHTML = `<span class="avatar">${esc(me().name[0])}</span>${esc(me().name)}`;
+  const chip = document.getElementById('who'); chip.hidden = !ready; if (ready) chip.innerHTML = `${buddy(5, 'hue0', 'chip-b')}${esc(me().name)}`;
   if (!ready) { document.getElementById('app').innerHTML = session() ? page('Loading your plan…', '', '') : loginPage(); return; }
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   document.getElementById('app').innerHTML = { training: trainingPage, plan: planPage, history: () => sharer() ? sharedPage(sharer()) : historyPage(), circle: circlePage, account: accountPage }[tab]();
