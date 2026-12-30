@@ -88,8 +88,9 @@ const token = () => locked(async () => {
   if (!r.ok) throw Error('refresh ' + r.status);
   const n = await r.json(); keepSession(n); return n.access_token;
 });
-async function rows(query, options = {}) {
-  const r = await fetch(`${API}/rest/v1/training_state?${query}`, { ...options, cache: 'no-store',
+const rows = (query, options) => api(`training_state?${query}`, options);
+async function api(path, options = {}) {
+  const r = await fetch(`${API}/rest/v1/${path}`, { ...options, cache: 'no-store',
     headers: { apikey: API_KEY, Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json', Prefer: 'return=representation' } });
   if (!r.ok) throw Error('data ' + r.status);
   return r.json();

@@ -244,11 +244,12 @@ function planPage() {
     return wrap(`<section><h2>No plan for week ${week} yet</h2><p>When your trainer sends it, start from an earlier week and change what’s different.</p>
       <div class="actions">${from ? `<button class="main" data-act="copy" data-from="${from}">Start from week ${from}</button>` : ''}<button data-act="blank">Start empty</button></div></section>`);
   }
-  return wrap(`<ol class="sched plain">${DAYS.map((n, i) => `<li class="t-${esc(plan.schedule[i].toLowerCase())}"><small>${n}</small><b>${esc(plan.schedule[i])}</b></li>`).join('')}</ol>
+  return wrap(planView(plan));
+}
+const planView = plan => `<ol class="sched plain">${DAYS.map((n, i) => `<li class="t-${esc(plan.schedule[i].toLowerCase())}"><small>${n}</small><b>${esc(plan.schedule[i])}</b></li>`).join('')}</ol>
     <section><h2>Gym workout</h2>${plan.warmup ? `<p><b>Warm up:</b> ${esc(plan.warmup)}</p>` : ''}${planRows(plan.gym)}${plan.cooldown ? `<p><b>Cool down:</b> ${esc(plan.cooldown)}</p>` : ''}</section>
     <section><h2>Home workout</h2>${planRows(plan.home)}</section>
-    ${plan.notes.length ? `<section class="lilac"><h2>Trainer’s notes</h2><ul>${plan.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></section>` : ''}`);
-}
+    ${plan.notes.length ? `<section class="lilac"><h2>Trainer’s notes</h2><ul>${plan.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></section>` : ''}`;
 
 const hasEntry = d => d.steps || d.water || d.protein || d.sessionDone || d.knee !== '' || d.after || d.next
   || Object.values(d.work).some(touched);
@@ -300,24 +301,29 @@ function programMap() {
   }).join('');
   return `<svg class="map" viewBox="0 0 ${weeks * 10} 70" role="img" aria-label="${weeks}-week program, one column per week">${cells}</svg><p class="key"><i class="full"></i>Done <i class="part"></i>Partly done <i class="now"></i>Today</p>`;
 }
-function historyPage() {
+function historyPage(shared) {
   const weeks = [...new Set(dayEntries().map(weekOf))], days = dayEntries(), avg = days.map(s => +me().days[s].steps).filter(Boolean);
   const pains = days.map(s => me().days[s].knee).filter(x => x !== ''), done = days.filter(s => typeFor(s) !== 'Rest' && workoutDone(s)).length;
-  const stats = `<div class="stats"><div class="lime"><b>${done}</b><small>${done === 1 ? 'workout' : 'workouts'} done</small></div><div class="lilac"><b>${avg.length ? Math.round(avg.reduce((x, y) => x + y) / avg.length).toLocaleString() : '–'}</b><small>steps a day</small></div><div class="peach"><b>${pains.length ? `${pains[0]}/10` : '–'}</b><small>latest knee pain</small></div></div>`;
-  return page(`${esc(me().name)}’s history`, stats + programMap(), `${weeks.map(n => `<section><div class="dayhead"><h2>Week ${n}</h2><button class="main" data-act="share" data-id="${n}">Share with trainer</button></div>
-    <p>${esc(weekFacts(n).join(' · '))}</p>${days.filter(s => weekOf(s) === n).map(s => { const { d, facts } = dayLines(s);
-      return `<article><div class="dayhead"><h3>${pretty(s)}</h3><button data-act="open" data-date="${s}">Edit day</button></div>
-      <p><b>${esc(typeFor(s) || 'No plan')}</b>${workoutDone(s) ? ' ✓ Completed' : ''}</p>${checklist(s)}
+  const can = k => !shared || shared.scopes.includes(k);
+  const stats = `<div class="stats"><div class="lime"><b>${can('workouts') ? done : '–'}</b><small>${done === 1 ? 'workout' : 'workouts'} done</small></div><div class="lilac"><b>${avg.length ? Math.round(avg.reduce((x, y) => x + y) / avg.length).toLocaleString() : '–'}</b><small>steps a day</small></div><div class="peach"><b>${pains.length ? `${pains[0]}/10` : '–'}</b><small>latest knee pain</small></div></div>`;
+  const now = weekOf(clampDate(today()));
+  return page(`${esc(me().name)}’s history`, switcher() + stats + (can('workouts') ? programMap() : ''), `${shared ? `<p class="muted note">${esc(me().name)} shares: ${esc(scopeNames(shared.scopes))}. You can look but not change anything.</p>` : ''}${weeks.map(n => `<section><div class="dayhead"><h2>Week ${n}</h2>${shared ? '' : `<button class="main" data-act="share" data-id="${n}">Send summary</button>`}</div>
+    <p>${esc(weekFacts(n).slice(can('workouts') ? 0 : 1).join(' · '))}</p>${days.filter(s => weekOf(s) === n).map(s => { const { d, facts } = dayLines(s);
+      return `<article><div class="dayhead"><h3>${pretty(s)}</h3>${shared ? '' : `<button data-act="open" data-date="${s}">Edit day</button>`}</div>
+      ${can('workouts') ? `<p><b>${esc(typeFor(s) || 'No plan')}</b>${workoutDone(s) ? ' ✓ Completed' : ''}</p>` : ''}${checklist(s)}
       ${facts.length ? `<p class="muted">${esc(facts.join(' · '))}</p>` : ''}${d.after ? `<p class="diary"><b>After:</b> ${esc(d.after)}</p>` : ''}${d.next ? `<p class="diary"><b>Day after:</b> ${esc(d.next)}</p>` : ''}</article>`; }).join('')}</section>`).join('')
-      || '<section><h2>Nothing logged yet</h2><p>Finish a card on the Training page and it will show up here.</p></section>'}
+      || '<section><h2>Nothing logged yet</h2><p>' + (shared ? 'Check back after their next workout.' : 'Finish a card on the Training page and it will show up here.') + '</p></section>'}
+    ${shared && me().plans[now] ? `<h2 class="gap">Plan for week ${now}</h2>${planView(me().plans[now])}` : ''}
     ${me().assessments.map(a => `<section><h2>Assessment</h2><p class="muted">${esc(a.title)}</p><ul class="results plain">${a.rows.map(([n, kg, reps, note]) =>
       `<li><b>${esc(n)}</b><span>${esc([kg && kg !== '?' ? kg : '', reps && (isCount(reps) ? `${reps} reps` : reps)].filter(Boolean).join(' × ') || 'Not recorded')}</span>${note ? `<small>${esc(note)}</small>` : ''}</li>`).join('')}</ul></section>`).join('')}`);
 }
 function accountPage() {
   const people = Object.entries(state.people);
   return page('Who’s training?', '', `<ul class="people plain">${people.map(([k, p]) => `<li><button data-act="person" data-id="${esc(k)}" aria-pressed="${k === who}"><span class="avatar">${esc(p.name[0])}</span><span><b>${esc(p.name)}</b><small>${k === who ? 'Showing now on this device' : 'Tap to switch'}</small></span>${k === who ? tick : arrow('M9 6l6 6-6 6')}</button></li>`).join('')}</ul>
-    <p class="muted">Everyone here shares one sign-in, so each person can see the others’ entries.</p>
-    <section><h2>Add someone</h2><p>They start with ${esc(me().name)}’s exercises, with the weights left blank.</p><form id="person-form"><label class="grow">Name<input name="name" required maxlength="40"></label><button class="main">Add</button></form></section>
+    ${people.length > 1 ? '<p class="muted">Everyone listed here shares this sign-in, so each person can see the others’ entries.</p>' : ''}
+    ${sharingSections()}
+    <h2 class="gap">This account</h2>
+    <section><h2>Add someone without a sign-in</h2><p>For someone who’ll use this phone. They start with ${esc(me().name)}’s exercises, with the weights left blank.</p><form id="person-form"><label class="grow">Name<input name="name" required maxlength="40"></label><button class="main">Add</button></form></section>
     ${people.length > 1 ? `<section><h2>Remove someone</h2><p>This deletes their plan and history.</p><div class="actions">${people.filter(([k]) => k !== who).map(([k, p]) => `<button data-act="person-delete" data-id="${esc(k)}">Remove ${esc(p.name)}</button>`).join('')}</div></section>` : ''}
     <div id="install">${installBox()}</div>
     <section><h2>Backup</h2><p>Your entries sync to your private account. A backup gives you your own copy too.</p>
@@ -332,7 +338,7 @@ function render() {
   const chip = document.getElementById('who'); chip.hidden = !ready; if (ready) chip.innerHTML = `<span class="avatar">${esc(me().name[0])}</span>${esc(me().name)}`;
   if (!ready) { document.getElementById('app').innerHTML = session() ? page('Loading your plan…', '', '') : loginPage(); return; }
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
-  document.getElementById('app').innerHTML = { training: trainingPage, plan: planPage, history: historyPage, account: accountPage }[tab]();
+  document.getElementById('app').innerHTML = { training: trainingPage, plan: planPage, history: () => sharer() ? sharedPage(sharer()) : historyPage(), account: accountPage }[tab]();
 }
 const leaveEdit = () => { if (editing && !confirm('Leave without saving your changes to this plan?')) return false; editing = null; return true; };
 function workEntry(id) {
@@ -364,7 +370,8 @@ function autoTick(el) {
 }
 
 const actions = {
-  tab: b => { if (!leaveEdit()) return; tab = b.dataset.tab; if (tab === 'plan') week = weekOf(date); },
+  ...shareActions,
+  tab: b => { if (!leaveEdit()) return; tab = b.dataset.tab; viewing = null; if (tab === 'history' || tab === 'account') loadShares(); if (tab === 'plan') week = weekOf(date); },
   day: b => { date = b.dataset.date; openId = undefined; },
   move: b => { openId = undefined; date = clampDate(addDays(date, +b.dataset.n)); },
   open: b => { openId = undefined; date = b.dataset.date; tab = 'training'; sub = 'workout'; },
@@ -436,7 +443,7 @@ document.addEventListener('click', ev => {
   // Rendering replaces the buttons, so put keyboard focus back where it was.
   const again = [...document.querySelectorAll(`[data-act="${act}"]`)].find(x => x.dataset.id === id && x.dataset.i === i && x.dataset.date === dt && x.dataset.tab === tb);
   again?.focus({ preventScroll: true });
-  if (['tab', 'person', 'open', 'go-plan', 'edit', 'edit-save', 'copy', 'blank'].includes(act)) scrollTo(0, 0);
+  if (['tab', 'person', 'open', 'go-plan', 'edit', 'edit-save', 'copy', 'blank', 'view', 'open-shared'].includes(act)) scrollTo(0, 0);
 });
 
 document.addEventListener('input', ev => {
@@ -484,6 +491,7 @@ document.addEventListener('submit', async ev => {
     catch (e) { say(e instanceof TypeError ? 'Couldn’t connect. Check your internet and try again.' : e.message); b.disabled = false; }
     return;
   }
+  if (ev.target.id === 'share-form') { ev.preventDefault(); addShare(ev.target); return; }
   if (ev.target.id === 'person-form') {
     ev.preventDefault();
     const name = new FormData(ev.target).get('name').trim(); if (!name) return;
@@ -504,14 +512,14 @@ async function signOut() {
   if (!same(state, base) && !await sync() && !confirm('Some changes haven’t synced and will be lost. Sign out anyway?')) return;
   const s = session();
   clearTimeout(timer); localStorage.removeItem(SESSION); localStorage.removeItem(CACHED);
-  state = base = null; rev = 0; tab = 'training'; status(''); render();
+  state = base = null; rev = 0; tab = 'training'; forgetShares(); status(''); render();
   if (s) auth('logout?scope=local', {}, s.access).catch(() => {});
 }
 function start() {
   const c = readJson(CACHED), s = session();
-  state = base = null; rev = 0;
+  state = base = null; rev = 0; forgetShares();
   if (s && c && c.user === s.user && valid(c.state)) { base = c.base; rev = c.rev; useState(c.state); } else render();
-  if (s) sync();
+  if (s) sync().then(() => loadShares());
 }
 async function openApp() {
   let problem = '';
@@ -519,10 +527,10 @@ async function openApp() {
   start(); if (problem) say(problem);
 }
 addEventListener('online', () => { if (session()) sync(); });
-document.addEventListener('visibilitychange', () => { if (session() && (document.visibilityState === 'visible' || (state && !same(state, base)))) sync(); });
+document.addEventListener('visibilitychange', () => { if (session() && (document.visibilityState === 'visible' || (state && !same(state, base)))) sync(); if (document.visibilityState === 'visible') loadShares(); });
 // A second tab on this device: take in its changes before they are overwritten here.
 addEventListener('storage', ev => {
-  if (ev.key === SESSION && !ev.newValue) { state = base = null; rev = 0; clearTimeout(timer); render(); }
+  if (ev.key === SESSION && !ev.newValue) { state = base = null; rev = 0; forgetShares(); clearTimeout(timer); render(); }
   else if (ev.key === SESSION && !state) start();
   else if (ev.key === CACHED && state) sync();
 });
