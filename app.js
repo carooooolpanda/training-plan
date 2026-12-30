@@ -323,13 +323,34 @@ function workEntry(id) {
   return editDay(date).work[id] ||= { name: e.name, planWeight: e.weight, planReps: e.reps, sets: [], kg: {}, rp: {} };
 }
 
+// A wall sit set ticks itself once it has an angle and a time, and unticks if the time is cleared.
+let autoTicked = { key: '', at: 0 };
+function autoTick(el) {
+  const { id, work } = el.dataset, i = +el.dataset.i, e = listFor(date, typeFor(date)).find(x => x.id === id);
+  if (!e || !isHold(e.name)) return;
+  const w = workEntry(id), angle = typed(w, 'ang', i) || expected(w, 'ang', i, planned(e, 'ang')), on = !!(angle && typed(w, 'rp', i));
+  if (on === !!w.sets[i] || (!on && work !== 'rp')) return;
+  for (let n = 0; n < i; n++) w.sets[n] ??= false;
+  w.sets[i] = on;
+  if (on) { (w.ang ||= {})[i] = angle; autoTicked = { key: `${date} ${id} ${i}`, at: Date.now() }; }
+  if (setsDone(w) < e.sets) openId = id; else openId = undefined;
+  save();
+  // Update in place so the next field keeps its focus; the page redraws once typing is finished.
+  const card = el.closest('[data-card]');
+  if (on) card.querySelector(`[data-work="ang"][data-i="${i}"]`).value = angle;
+  card.querySelector(`[data-act="set"][data-i="${i}"]`).setAttribute('aria-pressed', on);
+  card.querySelector('.ring').outerHTML = ring(Math.min(setsDone(w), e.sets), e.sets);
+  stale = true;
+}
+
 const actions = {
   tab: b => { if (!leaveEdit()) return; tab = b.dataset.tab; if (tab === 'plan') week = weekOf(date); },
   day: b => { date = b.dataset.date; openId = undefined; },
   move: b => { openId = undefined; date = clampDate(addDays(date, +b.dataset.n)); },
   open: b => { openId = undefined; date = b.dataset.date; tab = 'training'; sub = 'workout'; },
   'go-plan': () => { week = weekOf(date); tab = 'plan'; },
-  set: b => { const w = workEntry(b.dataset.id); const i = +b.dataset.i, on = !w.sets[i], before = setsDone(w);
+  set: b => { if (autoTicked.key === `${date} ${b.dataset.id} ${b.dataset.i}` && Date.now() - autoTicked.at < 1000) return; // the same tap that finished typing
+    const w = workEntry(b.dataset.id); const i = +b.dataset.i, on = !w.sets[i], before = setsDone(w);
     for (let n = 0; n < i; n++) w.sets[n] ??= false; // no gaps, so it saves cleanly
     w.sets[i] = on;
     // Ticking an untouched set records the numbers it was showing.
@@ -422,6 +443,7 @@ document.addEventListener('input', ev => {
 });
 
 document.addEventListener('change', async ev => {
+  if (ev.target.dataset.work) autoTick(ev.target);
   if (ev.target.id === 'week') { if (leaveEdit()) week = +ev.target.value; render(); }
   if (ev.target.id === 'import' && ev.target.files[0]) {
     let s; try { s = JSON.parse(await ev.target.files[0].text()); } catch (e) { /* reported below */ }
