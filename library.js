@@ -1,6 +1,5 @@
 'use strict';
 // Equipment and muscles for common exercises, matched by name. A plan can override both.
-// Photos: github.com/yuhonas/free-exercise-db (public domain).
 const LIBRARY = [
   [/\brow(er|ing machine)\b/i, 'rower', 'Rowing machine', ['quads', 'upper back'], ['hamstrings', 'glutes', 'biceps']],
   [/treadmill/i, 'treadmill', 'Treadmill', ['quads', 'calves'], ['glutes', 'hamstrings']],
@@ -15,17 +14,18 @@ const LIBRARY = [
   [/kick ?backs?/i, 'kickback', 'Cable or glute kickback machine', ['glutes'], ['hamstrings']],
   [/sit[ -]?ups?/i, 'sit-up', 'Exercise mat', ['abs'], []],
   [/leg (lower|raise)/i, 'leg-lower', 'Bench or exercise mat', ['abs'], []],
-  [/push[ -]?ups?.*knee|knee.*push[ -]?ups?/i, 'push-up', 'No equipment', ['chest'], ['shoulders', 'triceps'], 'Photo shows a full push-up. Keep your knees on the floor.'],
-  [/push[ -]?ups?/i, 'push-up', 'No equipment', ['chest'], ['shoulders', 'triceps']],
+  [/push[ -]?ups?.*knee|knee.*push[ -]?ups?/i, 'push-up', 'No equipment', ['chest'], ['shoulders', 'triceps']],
+  [/push[ -]?ups?/i, '', 'No equipment', ['chest'], ['shoulders', 'triceps']],
   [/bodyweight squats?/i, 'squat', 'No equipment', ['quads'], ['glutes', 'hamstrings']],
-  [/wall sits?/i, '', 'A wall', ['quads'], ['glutes']],
+  [/wall sits?/i, 'wall-sit', 'A wall', ['quads'], ['glutes']],
   [/planks?/i, 'plank', 'Exercise mat', ['abs'], ['shoulders', 'lower back']],
+  [/any equipment/i, 'free-choice', 'Your choice', [], []],
 ];
 const MUSCLES = ['chest', 'shoulders', 'triceps', 'biceps', 'upper back', 'lats', 'lower back', 'abs', 'glutes', 'quads', 'hamstrings', 'calves'];
 function about(e) {
   const hit = LIBRARY.find(x => x[0].test(e.name)) || (/^(warm|cool)/i.test(e.name) && LIBRARY.find(x => x[0].test(e.note)));
   const own = (e.muscles || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-  return { photo: hit?.[1] || '', equipment: e.equipment || hit?.[2] || '', main: own.length ? own : hit?.[3] || [], also: own.length ? [] : hit?.[4] || [], tip: hit?.[5] || '' };
+  return { photo: hit?.[1] || '', equipment: e.equipment || hit?.[2] || '', main: own.length ? own : hit?.[3] || [], also: own.length ? [] : hit?.[4] || [] };
 }
 
 const pair = (x, y, rx, ry, mid) => [[x, y, rx, ry], [2 * mid - x, y, rx, ry]];
