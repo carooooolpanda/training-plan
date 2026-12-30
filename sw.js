@@ -1,15 +1,15 @@
 // Keeps a copy of the app's own files so it opens without signal. Never caches personal data.
-const CACHE = 'training-app-3';
+const CACHE = 'training-app-4';
 const FILES = ["./","style.css","library.js","sync.js","app.js","font/archivo.woff2","art/chest-fly.svg","art/chest-press.svg","art/free-choice.svg","art/kickback.svg","art/lat-pulldown.svg","art/leg-curl.svg","art/leg-extension.svg","art/leg-lower.svg","art/leg-press.svg","art/plank.svg","art/push-up.svg","art/rower.svg","art/seated-row.svg","art/shoulder-press.svg","art/sit-up.svg","art/squat.svg","art/treadmill.svg","art/wall-sit.svg"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
-self.addEventListener('activate', e => e.waitUntil(Promise.all(['training-app', 'training-app-2'].map(c => caches.delete(c))).then(() => self.clients.claim())));
+self.addEventListener('activate', e => e.waitUntil(Promise.all(['training-app', 'training-app-2', 'training-app-3'].map(c => caches.delete(c))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {
       const r = await fetch(e.request);
-      if (r.ok) await cache.put(e.request, r.clone());
+      if (r.ok && !new URL(e.request.url).search) await cache.put(e.request, r.clone());
       return r;
     } catch (err) { return (await cache.match(e.request, { ignoreSearch: true })) || Response.error(); }
   })());

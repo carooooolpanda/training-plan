@@ -78,7 +78,7 @@ function sync() {
 }
 // Every page is a dark top with a light, rounded sheet below it.
 const page = (title, top, body) => `<div class="hero"><h1>${title}</h1>${top}</div><div class="sheet">${body}</div>`;
-const loginPage = () => page('Ready to train?', `<div class="faces" aria-hidden="true">${[5, 4, 3, 2, 1].map(n => face(n)).join('')}</div>`, `<section><h2>Sign in</h2><form id="login"><label class="grow">Email<input type="email" name="email" autocomplete="username" required></label>
+const loginPage = () => page('Ready to train?', `<div class="faces" aria-hidden="true">${[5, 4, 3, 2, 1].map(n => face(n)).join('')}</div>`, `<section><h2>Sign in</h2><button class="google" data-act="google"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.3 5.5-4.8 7.2l7.7 6C44.4 38 47 31.9 47 24.6z"/><path d="M10.5 28.6a14.5 14.5 0 010-9.2l-8-6.2a24 24 0 000 21.6l8-6.2z"/><path d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg>Continue with Google</button><p class="muted or">or use your password</p><form id="login"><label class="grow">Email<input type="email" name="email" autocomplete="username" required></label>
   <label class="grow">Password<input type="password" name="password" autocomplete="current-password" required></label><button class="main">Sign in</button></form></section>`);
 
 // Faces: 5 is happiest, 1 is hurting.
@@ -354,6 +354,7 @@ const actions = {
   'ex-add': b => { editing[b.dataset.kind].push({ id: newId(), name: '', weight: '', reps: '', sets: 3, note: '' }); },
   'ex-delete': b => { editing[b.dataset.kind].splice(+b.dataset.i, 1); },
   retry: () => { sync(); },
+  google: () => { say(''); googleSignIn().catch(() => say('Couldn’t open Google. Check your internet and try again.')); },
   'sign-out': () => { signOut(); },
   export: () => {
     const a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
@@ -459,6 +460,11 @@ function start() {
   if (s && c && c.user === s.user && valid(c.state)) { base = c.base; rev = c.rev; useState(c.state); } else render();
   if (s) sync();
 }
+async function openApp() {
+  let problem = '';
+  try { await finishGoogle(); } catch (e) { problem = e instanceof TypeError ? 'Couldn’t connect. Check your internet and try again.' : e.message; }
+  start(); if (problem) say(problem);
+}
 addEventListener('online', () => { if (session()) sync(); });
 document.addEventListener('visibilitychange', () => { if (session() && (document.visibilityState === 'visible' || (state && !same(state, base)))) sync(); });
 // A second tab on this device: take in its changes before they are overwritten here.
@@ -468,4 +474,4 @@ addEventListener('storage', ev => {
   else if (ev.key === CACHED && state) sync();
 });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-start();
+openApp();
