@@ -78,8 +78,24 @@ function sync() {
 }
 // Every page is a dark top with a light, rounded sheet below it.
 const page = (title, top, body) => `<div class="hero"><h1>${title}</h1>${top}</div><div class="sheet">${body}</div>`;
+// Installing: Android and desktop Chrome hand us a prompt to show. Elsewhere, explain the steps for that phone.
+let installPrompt = null;
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function installBox() {
+  if (installed()) return '';
+  if (installPrompt) return '<section><h2>Install the app</h2><p>Puts it on your home screen, full screen and with its own icon.</p><button class="main" data-act="install">Install app</button></section>';
+  if (/Android/i.test(navigator.userAgent)) {
+    const chrome = `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
+    return `<section><h2>Install the app</h2><p>Opened this from a chat app like Discord? It can only be installed from Chrome.</p><a class="button" href="${esc(chrome)}">Open in Chrome</a><p class="muted">Already in Chrome? Tap ⋮ at the top right, then Add to Home screen or Install app. If it’s already installed, open it from your home screen.</p></section>`;
+  }
+  if (/iPhone|iPad/i.test(navigator.userAgent)) return '<section><h2>Install the app</h2><p>In Safari, tap the Share button, then Add to Home Screen.</p></section>';
+  return '';
+}
+const showInstall = () => { const box = document.getElementById('install'); if (box) box.innerHTML = installBox(); };
+addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installPrompt = ev; showInstall(); });
+addEventListener('appinstalled', () => { installPrompt = null; const box = document.getElementById('install'); if (box) box.innerHTML = ''; say('Installed. Open it from your home screen.'); });
 const loginPage = () => page('Ready to train?', `<div class="faces" aria-hidden="true">${[5, 4, 3, 2, 1].map(n => face(n)).join('')}</div>`, `<section><h2>Sign in</h2><button class="google" data-act="google"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.3 5.5-4.8 7.2l7.7 6C44.4 38 47 31.9 47 24.6z"/><path d="M10.5 28.6a14.5 14.5 0 010-9.2l-8-6.2a24 24 0 000 21.6l8-6.2z"/><path d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg>Continue with Google</button><p class="muted or">or use your password</p><form id="login"><label class="grow">Email<input type="email" name="email" autocomplete="username" required></label>
-  <label class="grow">Password<input type="password" name="password" autocomplete="current-password" required></label><button class="main">Sign in</button></form></section>`);
+  <label class="grow">Password<input type="password" name="password" autocomplete="current-password" required></label><button class="main">Sign in</button></form></section><div id="install">${installBox()}</div>`);
 
 // Faces: 5 is happiest, 1 is hurting.
 function face(n) {
@@ -303,6 +319,7 @@ function accountPage() {
     <p class="muted">Everyone here shares one sign-in, so each person can see the others’ entries.</p>
     <section><h2>Add someone</h2><p>They start with ${esc(me().name)}’s exercises, with the weights left blank.</p><form id="person-form"><label class="grow">Name<input name="name" required maxlength="40"></label><button class="main">Add</button></form></section>
     ${people.length > 1 ? `<section><h2>Remove someone</h2><p>This deletes their plan and history.</p><div class="actions">${people.filter(([k]) => k !== who).map(([k, p]) => `<button data-act="person-delete" data-id="${esc(k)}">Remove ${esc(p.name)}</button>`).join('')}</div></section>` : ''}
+    <div id="install">${installBox()}</div>
     <section><h2>Backup</h2><p>Your entries sync to your private account. A backup gives you your own copy too.</p>
       <div class="actions"><button data-act="export">Download backup</button><label class="file">Restore backup<input type="file" id="import" accept=".json,application/json"></label></div></section>
     <section><h2>Sign out</h2><p>This removes everyone’s plans and history from this device. They stay in your account.</p><button data-act="sign-out">Sign out</button></section>`);
@@ -388,6 +405,7 @@ const actions = {
   'ex-add': b => { editing[b.dataset.kind].push({ id: newId(), name: '', weight: '', reps: '', sets: 3, note: '' }); },
   'ex-delete': b => { editing[b.dataset.kind].splice(+b.dataset.i, 1); },
   retry: () => { sync(); },
+  install: async () => { const p = installPrompt; installPrompt = null; if (p) { p.prompt(); await p.userChoice; } showInstall(); },
   google: () => { say(''); googleSignIn().catch(() => say('Couldn’t open Google. Check your internet and try again.')); },
   'sign-out': () => { signOut(); },
   export: () => {
