@@ -1,6 +1,6 @@
 'use strict';
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const TYPES = ['Gym', 'Home', 'Pilates', 'Rest'];
+const TYPES = ['Gym', 'Home', 'Pilates', 'Rest', 'Assessment'];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const newId = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -147,7 +147,33 @@ const planned = (e, k) => k === 'kg' ? e.weight : k === 'ang' ? lastAngle(e.id) 
 const hintFor = (e, k) => k === 'kg' ? '–' : k === 'ang' ? 'e.g. 45' : isTimed(e.name) ? 'How long?' : 'How many?';
 const setsDone = w => (w?.sets || []).filter(Boolean).length;
 const target = e => [e.weight && `${e.weight} kg`, amount(e.name, e.reps), `${e.sets} ${e.sets == 1 ? 'set' : 'sets'}`].filter(Boolean).join(' · ');
+// An assessment day shows the trainer's results for that date instead of sets to tick.
+const resultsOn = s => typeFor(s) === 'Assessment' ? me().assessments.find(a => a.title === pretty(s, { day: 'numeric', month: 'long', year: 'numeric' })) : null;
+const resultText = ([, kg, reps]) => [kg && kg !== '?' ? kg : '', reps && (isCount(reps) ? `${reps} reps` : reps)].filter(Boolean).join(' × ') || 'Not recorded';
+// Results are limits: the most the person could manage. A second lift kept in the note ("9 kg × 5 reps") counts too, heaviest first.
+function limitOf(r) {
+  const second = /^([\d.]+) kg × (\d+)( reps)?$/.exec(r[3] || '');
+  if (!second) return { best: resultText(r), note: r[3] || '' };
+  const both = [[parseFloat(r[1]) || 0, resultText(r)], [+second[1], `${second[1]} kg × ${second[2]} reps`]].sort((x, y) => y[0] - x[0]);
+  return { best: both[0][1], note: both[1][1] };
+}
+const limitBox = r => { const { best, note } = limitOf(r); return `<span class="limit"><b>${esc(best)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>`; };
+const resultList = a => `<ul class="results plain">${a.rows.map(r => `<li><span class="thumb">${picture(about({ name: r[0] }), r[0])}</span><b>${esc(r[0])}</b>${limitBox(r)}</li>`).join('')}</ul>`;
+// The same cards as a workout, with the limit where the sets would be. The limit shows only on the open card.
+const resultCards = s => (resultsOn(s)?.rows || []).map((r, i) => ({ id: `result${i}`, name: r[0], row: r, sets: 1 }));
+function limitPanel(r) {
+  const { best, note } = limitOf(r), [first, ...rest] = best.split(' × '), sides = /^left (\d+), right (\d+)$/i.exec(rest[0] || '');
+  const tiles = best === 'Not recorded' ? [] : [...(rest.length ? [['Weight', first]] : []), ...(sides ? [['Left', `${sides[1]} reps`], ['Right', `${sides[2]} reps`]] : [['Reps', (rest[0] || first).replace(/ reps$/, '')]])];
+  const lighter = note !== (r[3] || '') || /^[\d.]+ kg × \d+( reps)?$/.test(note);
+  return `<div class="mylimit"><h3>Your limit</h3>${tiles.length ? `<dl>${tiles.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : '<p>Not recorded</p>'}${note ? `<p class="note"><small>${lighter ? 'Also lifted' : 'Trainer’s note'}</small>${esc(note)}</p>` : ''}</div>`;
+}
+function resultCard(e, open) {
+  const a = about(e);
+  return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${e.id}"><button class="cardhead" data-act="card" data-id="${e.id}" aria-expanded="${open}"><span><b>${esc(e.name)}</b></span></button>
+    ${open ? `<div class="cardbody">${picture(a, e.name)}${facts(a)}${limitPanel(e.row)}</div>` : ''}</li>`;
+}
 function workoutDone(s) {
+  if (resultsOn(s)) return true;
   const type = typeFor(s), list = listFor(s, type).filter(e => e.id !== 'free-choice'), d = getDay(s);
   return list.length ? list.every(e => setsDone(d.work[e.id]) >= e.sets) : d.sessionDone;
 }
@@ -160,7 +186,7 @@ function weekStrip() {
   <div class="strip">${DAYS.map((n, i) => {
     const s = addDays(first, i), done = workoutDone(s);
     return `<button data-act="day" data-date="${s}" aria-pressed="${s === date}" class="${s === today() ? 'is-today' : ''} ${done ? 'is-done' : ''}" aria-label="${pretty(s)}, ${esc(typeFor(s) || 'no plan')}${done ? ', done' : ''}">
-      <span>${n}</span><small>${esc(typeFor(s) || '–')}</small><b>${parse(s).getDate()}</b></button>`;
+      <span>${n}</span><small>${esc(typeFor(s) === 'Assessment' ? 'Assess' : typeFor(s) || '–')}</small><b>${parse(s).getDate()}</b></button>`;
   }).join('')}</div>`;
 }
 const arrow = p => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
@@ -184,7 +210,7 @@ function exerciseCard(e, d, open) {
   const spec = isSimple(e.id) ? e.note.split('. ')[0] : done ? workLine(w) : target(e);
   return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${id}"><button class="cardhead" data-act="card" data-id="${id}" aria-expanded="${open}"><span><b>${esc(e.name)}</b><small>${esc(spec)}</small></span>${ring(n, e.sets)}</button>
     ${open ? `<div class="cardbody">${picture(a, e.name)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : e.note ? `<p>${esc(e.note)}</p>` : ''}
-    ${e.flag ? `<p class="flag">${esc(e.flag)}</p>` : ''}${facts(a)}
+    ${facts(a)}
     ${isSimple(e.id) ? `<button class="big" data-act="set" data-id="${id}" data-i="0" aria-pressed="${done}">${tick}${done ? 'Done' : 'Mark done'}</button>` : setLog(e, w, a)}</div>` : ''}</li>`;
 }
 
@@ -207,7 +233,7 @@ function habitCards(d) {
 function dayCard(d, type, plan, list, count) {
   const next = list.find(e => setsDone(d.work[e.id]) < e.sets), all = plan && workoutDone(date);
   const title = !plan ? 'No plan yet' : type === 'Rest' ? 'Rest day' : type === 'Pilates' ? 'Pilates day' : `${type} day`;
-  const text = !plan ? 'Add this week’s plan to get started.' : all ? (type === 'Rest' ? 'Rested and ready.' : 'All done. Great work!') : list.length ? (count ? `${count} of ${list.length} done. Next: ${next.name.toLowerCase()}` : `${list.length} cards. Start with ${next.name.toLowerCase()}`) : type === 'Rest' ? `No workout today, just your ${state.program.stepGoal.toLocaleString()} steps` : 'Mark it done after your session.';
+  const text = resultsOn(date) ? 'All done. Great work!' : !plan ? 'Add this week’s plan to get started.' : all ? (type === 'Rest' ? 'Rested and ready.' : 'All done. Great work!') : list.length ? (count ? `${count} of ${list.length} done. Next: ${next.name.toLowerCase()}` : `${list.length} cards. Start with ${next.name.toLowerCase()}`) : type === 'Rest' ? `No workout today, just your ${state.program.stepGoal.toLocaleString()} steps` : 'Mark it done after your session.';
   return `<div class="drop c${weekday(date)}"></div><div class="daycard"><div><h2>${esc(title)}</h2><p>${esc(text)}</p></div>${face(all ? 5 : count ? 4 : 3)}</div>`;
 }
 function trainingPage() {
@@ -216,17 +242,18 @@ function trainingPage() {
   const tabs = [['workout', plan ? type : 'Workout', list.length ? `${count}/${list.length}` : ''], ['habits', 'Daily habits', `${habits.filter(Boolean).length}/${habits.length}`]];
   let work;
   if (!plan) work = `<section><p>There’s no plan for week ${weekOf(date)} yet.</p><button class="main" data-act="go-plan">Add the week ${weekOf(date)} plan</button></section>`;
+  else if (resultsOn(date)) { const cards = resultCards(date), up = current(cards, d); work = `<ol class="stack plain">${cards.map(e => resultCard(e, e.id === up)).join('')}</ol>`; }
   else if (list.length) work = `<ol class="stack plain">${list.map(e => exerciseCard(e, d, e.id === open)).join('')}</ol>`;
   else work = `<button class="big solo" data-act="habit" data-id="sessionDone" aria-pressed="${!!d.sessionDone}">${tick}${d.sessionDone ? 'Done' : type === 'Rest' ? 'Mark rest day done' : `Mark ${esc(type)} done`}</button>`;
   return `<div class="hero day">${weekStrip()}${dayCard(d, type, plan, list, count)}</div>
   <div class="sheet"><div class="subtabs" role="group" aria-label="Show">${tabs.map(([k, l, n]) => `<button data-act="sub" data-id="${k}" aria-pressed="${sub === k}">${esc(l)}${n ? ` <small>${n}</small>` : ''}</button>`).join('')}</div>
-  ${sub === 'habits' ? habitCards(d) : `${work}${plan ? `<label class="swap">Doing something else today?<select data-day="type">${TYPES.map(t => `<option ${t === type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}`}
+  ${sub === 'habits' ? habitCards(d) : `${work}${plan && !resultsOn(date) ? `<label class="swap">Doing something else today?<select data-day="type">${TYPES.map(t => `<option ${t === type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}`}
   ${date !== today() && today() === clampDate(today()) ? `<button class="main back" data-act="day" data-date="${today()}">Go to today</button>` : ''}</div>`;
 }
 const stepNote = n => !n ? '' : +n >= state.program.stepGoal ? '✓ Goal reached' : `${(state.program.stepGoal - n).toLocaleString()} to go`;
 
 const specOf = e => [e.weight && `${e.weight} kg`, amount(e.name, e.reps), `${e.sets} ${e.sets == 1 ? 'set' : 'sets'}`].filter(Boolean).join(' · ');
-const planRows = list => `<ul class="planrows plain">${list.map(e => `<li><span class="thumb">${picture(about(e), e.name)}</span><div><b>${esc(e.name)}</b><small>${esc(specOf(e))}</small>${e.note ? `<small>${esc(e.note)}</small>` : ''}${e.flag ? `<p class="flag">${esc(e.flag)}</p>` : ''}</div></li>`).join('')}</ul>`;
+const planRows = list => `<ul class="planrows plain">${list.map(e => `<li><span class="thumb">${picture(about(e), e.name)}</span><div><b>${esc(e.name)}</b><small>${esc(specOf(e))}</small>${e.note ? `<small>${esc(e.note)}</small>` : ''}</div></li>`).join('')}</ul>`;
 const editTable = kind => `<div class="editlist">${editing[kind].map((e, i) => `<fieldset><legend>${esc(e.name || 'New exercise')}</legend>
   ${[['name', 'Exercise'], ['weight', 'Weight (kg)'], ['reps', 'Reps'], ['sets', 'Sets'], ['note', 'Notes'], ['equipment', 'Equipment'], ['muscles', 'Muscles']].map(([k, l]) =>
     `<label>${l}<input data-edit="${kind}" data-i="${i}" data-k="${k}" ${k === 'sets' ? 'type="number" min="1" max="10"' : ''} value="${esc(e[k])}" ${k === 'equipment' ? `placeholder="${esc(about(e).equipment)}"` : k === 'muscles' ? `placeholder="${esc(about(e).main.join(', '))}"` : ''}></label>`).join('')}
@@ -269,9 +296,9 @@ function workLine(w) {
   return `${count}: ${lines.every(x => x === lines[0]) ? lines[0] : lines.map(x => x || 'done').join(', ')}`;
 }
 function dayLines(s) {
-  const d = me().days[s];
+  const d = me().days[s], results = resultsOn(s);
   const order = listFor(s, typeFor(s)).map(e => e.id), at = k => order.indexOf(k) < 0 ? 99 : order.indexOf(k);
-  return { d, work: Object.entries(d.work).filter(([, w]) => touched(w)).sort((a, b) => at(a[0]) - at(b[0])).map(([k, w]) => isSimple(k) ? `${w.name}: done` : `${w.name}, ${workLine(w)}`),
+  return { d, work: results ? results.rows.map(r => { const { best, note } = limitOf(r); return `${r[0]}, limit: ${best}${note ? ` (${note})` : ''}`; }) : Object.entries(d.work).filter(([, w]) => touched(w)).sort((a, b) => at(a[0]) - at(b[0])).map(([k, w]) => isSimple(k) ? `${w.name}: done` : `${w.name}, ${workLine(w)}`),
     facts: [d.steps && `${(+d.steps).toLocaleString()} steps`, d.water && 'Hydrated', d.protein && 'Enough protein'].filter(Boolean) };
 }
 function weekFacts(n) {
@@ -288,6 +315,7 @@ function weekText(n) {
 }
 // One row per planned exercise, plus anything logged that is no longer in the plan. Opening a row shows each set.
 function checklist(s) {
+  if (resultsOn(s)) return resultList(resultsOn(s));
   const d = me().days[s], list = listFor(s, typeFor(s));
   const gone = Object.entries(d.work).filter(([k, w]) => touched(w) && !list.some(e => e.id === k)).map(([id, w]) => ({ id, name: w.name, note: '', weight: w.planWeight, reps: w.planReps, sets: w.sets.length || 1 }));
   if (!Object.values(d.work).some(touched)) return '';
@@ -321,8 +349,7 @@ function historyPage(shared) {
       ${moodOf(d) ? `<p class="felt">${face(moodOf(d)[2])} Felt ${d.mood}</p>` : ''}${facts.length ? `<p class="muted">${esc(facts.join(' · '))}</p>` : ''}${d.after ? `<p class="diary"><b>After:</b> ${esc(d.after)}</p>` : ''}${d.next ? `<p class="diary"><b>Day after:</b> ${esc(d.next)}</p>` : ''}</article>`; }).join('')}</section>`).join('')
       || '<section><h2>Nothing logged yet</h2><p>' + (shared ? 'Check back after their next workout.' : 'Finish a card on the Training page and it will show up here.') + '</p></section>'}
     ${shared && me().plans[now] ? `<h2 class="gap">Plan for week ${now}</h2>${planView(me().plans[now])}` : ''}
-    ${me().assessments.map(a => `<section><h2>Assessment</h2><p class="muted">${esc(a.title)}</p><ul class="results plain">${a.rows.map(([n, kg, reps, note]) =>
-      `<li><b>${esc(n)}</b><span>${esc([kg && kg !== '?' ? kg : '', reps && (isCount(reps) ? `${reps} reps` : reps)].filter(Boolean).join(' × ') || 'Not recorded')}</span>${note ? `<small>${esc(note)}</small>` : ''}</li>`).join('')}</ul></section>`).join('')}`);
+    ${me().assessments.map(a => `<section><h2>Assessment</h2><p class="muted">${esc(a.title)}</p>${resultList(a)}</section>`).join('')}`);
 }
 function accountPage() {
   const people = Object.entries(state.people), row = (icon, name, note) => `<span class="ico2">${arrow(icon)}</span><span><b>${name}</b>${note ? `<small>${note}</small>` : ''}</span>${arrow('M9 6l6 6-6 6')}`;
@@ -389,7 +416,7 @@ const actions = {
     if (on && !isSimple(e.id)) { w.kg[i] ||= expected(w, 'kg', i, e.weight); w.rp[i] ||= expected(w, 'rp', i, planned(e, 'rp')); if (isHold(e.name)) (w.ang ||= {})[i] ||= expected(w, 'ang', i, planned(e, 'ang')); }
     // Finishing the last set moves on to the next card; anything else keeps this one open.
     openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; save(); },
-  card: b => { const list = listFor(date, typeFor(date)); openId = current(list, getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
+  card: b => { const list = resultsOn(date) ? resultCards(date) : listFor(date, typeFor(date)); openId = current(list, getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
   mood: b => { const d = editDay(date); d.mood = d.mood === b.dataset.id ? '' : b.dataset.id; save(); }, // tap again to clear
   sub: b => { sub = b.dataset.id; },
   habit: b => { const d = editDay(date); d[b.dataset.id] = !d[b.dataset.id]; save(); },

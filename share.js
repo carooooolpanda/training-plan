@@ -72,7 +72,7 @@ const ago = s => s === today() ? 'Today' : s === addDays(today(), -1) ? 'Yesterd
 function news(p) {
   return as(p.inc, () => dayEntries().filter(s => s <= today() && s >= addDays(today(), -14)).flatMap(s => {
     const d = me().days[s], type = typeFor(s), n = Object.entries(d.work).filter(([k, w]) => !isSimple(k) && setsDone(w)).length, out = [], count = n ? `${n} ${n === 1 ? 'exercise' : 'exercises'} · ` : '';
-    if (type !== 'Rest' && has(p, 'workouts') && (workoutDone(s) || n)) out.push({ s, p, text: `${workoutDone(s) ? 'finished' : 'started'} ${dayName(type).replace(/^(gym|home) day$/, 'a $1 workout')}`, note: count + ago(s) });
+    if (type !== 'Rest' && has(p, 'workouts') && (workoutDone(s) || n)) out.push({ s, p, text: `${workoutDone(s) ? 'finished' : 'started'} ${dayName(type).replace(/^(gym|home) day$/, 'a $1 workout').replace(/^assessment$/, 'an assessment')}`, note: count + ago(s) });
     if (has(p, 'habits') && +d.steps >= state.program.stepGoal) out.push({ s, p, text: `walked ${(+d.steps).toLocaleString()} steps`, note: ago(s) });
     return out;
   })) || [];
