@@ -99,7 +99,7 @@ const loginPage = () => page('Ready to train?', `<div class="faces" aria-hidden=
 
 // Faces: 5 is happiest, 1 is hurting. Classes: b body, k ink line, d dot, w white with an outline.
 const FACE = {
-  5: '<g transform="rotate(-12 60 60)"><g class="b"><circle cx="36.5" cy="38" r="27.5"/><circle cx="83.5" cy="38" r="27.5"/><circle cx="36.5" cy="82" r="27.5"/><circle cx="83.5" cy="82" r="27.5"/><rect x="36.5" y="38" width="47" height="44"/></g><path class="k" d="M42.5 45a6.5 6.5 0 0 1 13 0M64.5 45a6.5 6.5 0 0 1 13 0"/><path class="w" d="M39.5 52h41q5.5 0 5.5 6a26 25 0 0 1-52 0q0-6 5.5-6z"/></g>',
+  5: '<g class="b"><circle cx="36.5" cy="38" r="27.5"/><circle cx="83.5" cy="38" r="27.5"/><circle cx="36.5" cy="82" r="27.5"/><circle cx="83.5" cy="82" r="27.5"/><rect x="36.5" y="38" width="47" height="44"/></g><path class="k" d="M42.5 45a6.5 6.5 0 0 1 13 0M64.5 45a6.5 6.5 0 0 1 13 0"/><path class="w" d="M39.5 52h41q5.5 0 5.5 6a26 25 0 0 1-52 0q0-6 5.5-6z"/>',
   4: '<circle class="b" cx="60" cy="60" r="50"/><circle class="d" cx="48" cy="47" r="3.8"/><path class="k" d="M63 46a7 7 0 0 1 14 0M34 54c12 18 42 16 53-3"/>',
   3: '<rect class="b" x="12" y="12" width="96" height="96" rx="30"/><circle class="d" cx="49" cy="53" r="3.8"/><circle class="d" cx="71" cy="53" r="3.8"/><path class="k" d="M43 66q17 1 34-3"/>',
   2: '<path class="b" d="M12 62a48 48 0 0 1 96 0v28a20 20 0 0 1-20 20H32a20 20 0 0 1-20-20z"/><path class="k" d="M41 53a7 7 0 0 0 14 0M65 53a7 7 0 0 0 14 0M35 45q8-1 12-7M85 45q-8-1-12-7M53 73a9 9 0 0 1 14 0"/>',
