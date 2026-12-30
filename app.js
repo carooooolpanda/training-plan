@@ -192,12 +192,12 @@ const tile = (key, cls, title, text, on, icon) => `<li class="tile ${cls} ${on ?
 function habitCards(d) {
   const list = [...me().todos].sort((a, b) => a.done - b.done || (a.due || '9').localeCompare(b.due || '9'));
   return `<ul class="bento plain">
-    ${moodPicker(d)}
     <li class="tile wide peach"><label>Steps today<input class="huge" type="number" min="0" inputmode="numeric" placeholder="0" data-day="steps" value="${esc(d.steps)}"></label><div id="step-bar">${bar(d.steps / state.program.stepGoal || 0)}</div><p id="step-note">${stepNote(d.steps)}</p></li>
     ${tile('water', 'sky', 'Water', 'Stay hydrated', d.water, 'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z')}
     ${tile('protein', 'lemon', 'Protein', 'Small, frequent meals', d.protein, 'M12 3c4 0 7 7 7 11a7 7 0 01-14 0c0-4 3-11 7-11z')}
     <li class="tile wide mint knee"><div class="split"><div><b id="knee-label">Knee pain</b><p id="knee-text">${kneeText(d.knee)}</p></div><span id="knee-face">${face(kneeFace(d.knee))}</span></div>
       <input type="range" min="0" max="10" step="1" data-day="knee" value="${esc(d.knee || 0)}" aria-labelledby="knee-label" aria-valuetext="${kneeText(d.knee)}">${d.knee === '' ? '<button data-act="no-pain">No pain today</button>' : ''}</li>
+    ${moodPicker(d)}
     <li class="tile wide lilac"><label><b>How I felt after</b><textarea data-day="after" rows="3" placeholder="Strong? Tired? Anything sore?">${esc(d.after)}</textarea></label></li>
     <li class="tile wide plainwhite"><label><b>How I felt the day after</b><textarea data-day="next" rows="2">${esc(d.next)}</textarea></label></li></ul>
   <h2 class="gap">To-dos</h2><ul class="todos plain">${list.map(t => { const late = !t.done && t.due && t.due < today(); return `<li class="${t.done ? 'done' : ''}"><button class="check" data-act="todo" data-id="${esc(t.id)}" aria-pressed="${t.done}" aria-label="${esc(t.text)}">${tick}</button><div><b>${esc(t.text)}</b>${t.due ? `<small class="${late ? 'late' : ''}">${late ? 'Overdue, ' : 'Due '}${short(t.due)}</small>` : ''}</div>
