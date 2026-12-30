@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://mfbewxvxasjucuctulfs.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2947c2">
+<title>Training plan</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Training plan</h1>
+  <p id="sync" role="status"></p>
+  <nav aria-label="Pages" hidden>
+    <button data-act="tab" data-tab="today">Day</button>
+    <button data-act="tab" data-tab="plan">Plan</button>
+    <button data-act="tab" data-tab="log">Log</button>
+  </nav>
+</header>
+<p id="message" role="status" hidden></p>
+<main id="app"></main>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
