@@ -1,8 +1,8 @@
 // Keeps a copy of the app's own files so it opens without signal. Never caches personal data.
-const CACHE = 'training-app-7';
-const FILES = ["./","style.css","library.js","sync.js","qr.js","share.js","app.js","font/archivo.woff2","art/chest-fly.svg","art/chest-press.svg","art/free-choice.svg","art/kickback.svg","art/lat-pulldown.svg","art/leg-curl.svg","art/leg-extension.svg","art/leg-lower.svg","art/leg-press.svg","art/plank.svg","art/push-up.svg","art/rower.svg","art/seated-row.svg","art/shoulder-press.svg","art/sit-up.svg","art/squat.svg","art/treadmill.svg","art/wall-sit.svg"];
+const CACHE = 'training-app-8';
+const FILES = ["./","style.css","library.js","sync.js","qr.js","share.js","scan.js","jsqr.js","app.js","font/archivo.woff2","art/chest-fly.svg","art/chest-press.svg","art/free-choice.svg","art/kickback.svg","art/lat-pulldown.svg","art/leg-curl.svg","art/leg-extension.svg","art/leg-lower.svg","art/leg-press.svg","art/plank.svg","art/push-up.svg","art/rower.svg","art/seated-row.svg","art/shoulder-press.svg","art/sit-up.svg","art/squat.svg","art/treadmill.svg","art/wall-sit.svg"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
-self.addEventListener('activate', e => e.waitUntil(Promise.all(['training-app', 'training-app-2', 'training-app-3', 'training-app-4', 'training-app-5', 'training-app-6'].map(c => caches.delete(c))).then(() => self.clients.claim())));
+self.addEventListener('activate', e => e.waitUntil(Promise.all(['training-app', 'training-app-2', 'training-app-3', 'training-app-4', 'training-app-5', 'training-app-6', 'training-app-7'].map(c => caches.delete(c))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
   e.respondWith((async () => {

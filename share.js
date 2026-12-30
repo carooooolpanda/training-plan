@@ -2,9 +2,9 @@
 // The circle: each person chooses who can see their training, and which parts. The database does the filtering
 // (shared_with_me), so anything switched off never reaches the other person's device.
 const SCOPES = [['workouts', 'Workouts', 'Plan, weights, reps, times', 'M4 12h2M18 12h2M7 7v10M17 7v10M7 12h10'], ['habits', 'Daily habits', 'Steps, water, protein', 'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z'],
-  ['knee', 'Knee pain', 'Your 0 to 10 rating', 'M3 12h4l3-7 4 14 3-7h4'], ['diary', 'How I felt', 'Your mood and notes after training', 'M5 4h14v16H5zM8 9h8M8 13h6'], ['assessments', 'Assessments', 'Results from your trainer', 'M4 19h16M7 16v-5M12 16V6M17 16v-8']];
+  ['diary', 'How I felt', 'Your mood and notes after training', 'M5 4h14v16H5zM8 9h8M8 13h6'], ['assessments', 'Assessments', 'Results from your trainer', 'M4 19h16M7 16v-5M12 16V6M17 16v-8']];
 const LEVELS = [['workouts', 'Workouts', 'Plan, weights, reps, times', ['workouts']], ['habits', 'Workouts + habits', 'Also steps, water, protein', ['workouts', 'habits']],
-  ['all', 'Everything', 'Also knee pain, mood, notes, assessments', SCOPES.map(s => s[0])]];
+  ['all', 'Everything', 'Also mood, notes, assessments', SCOPES.map(s => s[0])]];
 const INVITE = 'training-invite', FACES = ['hue1', 'hue2', 'hue3', 'hue4', 'hue5'];
 let myShares = [], sharedWithMe = [], viewing = null, sharesAt = 0;
 let circleView = null, joining = null, connected = null, drafts = {}, customFor = '', watching = 0;
@@ -68,7 +68,7 @@ function news(p) {
   })) || [];
 }
 
-const backBar = to => `<div class="topbar"><button data-act="circle-home" aria-label="Back">${arrow('M15 6l-6 6 6 6')}</button><span>${to}</span></div>`;
+const backBar = (to, act = 'circle-home') => `<div class="topbar"><button data-act="${act}" aria-label="Back">${arrow('M15 6l-6 6 6 6')}</button><span>${to}</span></div>`;
 function circlePage() {
   if (joining) return joinPage();
   if (connected) return page(connected.title, '', `<p>${esc(connected.text)}</p><button class="main wide-btn" data-act="circle-home">See my circle</button>`).replace('<div class="hero">', `<div class="hero party">${partyFaces(connected.hue)}`);
@@ -89,7 +89,8 @@ function circlePage() {
 }
 
 // One set of choices everywhere: three levels, or pick each part.
-const scopesOf = key => drafts[key] || myShares.find(m => m.viewer_email === key)?.scopes || [];
+// Shares made before knee pain was removed may still list it, so only count parts that exist.
+const scopesOf = key => (drafts[key] || myShares.find(m => m.viewer_email === key)?.scopes || []).filter(k => SCOPES.some(s => s[0] === k));
 function picker(key) {
   const now = scopesOf(key), level = customFor === key ? 'custom' : LEVELS.find(l => l[3].length === now.length && l[3].every(k => now.includes(k)))?.[0] || 'custom';
   return `<div role="radiogroup" aria-label="What they can see">${[...LEVELS, ['custom', 'Let me choose', 'Pick each part yourself']].map(([k, l, note]) =>
@@ -110,20 +111,23 @@ function personPage(p) {
     ${p.out ? `<button class="wide-btn stop" data-act="share-stop" data-id="${esc(p.email)}">Stop sharing with ${n}</button>` : `<button class="main wide-btn" data-act="share-back" data-id="${esc(p.email)}">Share with ${n}</button>`}</div>`}`;
 }
 
-// Inviting: choose who and what, then show a one-time code to scan or send.
+// Adding someone: scan their code, or choose who and what, then show or send a one-time code.
 const inviteLink = code => new URL('./', location.href).href + '#join=' + code;
 function qrPicture(text) {
   const q = qrcode(0, 'M'); q.addData(text); q.make(); const n = q.getModuleCount(); let d = '';
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
   return `<svg class="qr" viewBox="-2 -2 ${n + 4} ${n + 4}" role="img" aria-label="Invite code to scan" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}"/><path d="${d}"/></svg>`;
 }
+const LINK = 'M9 15l6-6M10 6l2-2a4 4 0 016 6l-2 2M14 18l-2 2a4 4 0 01-6-6l2-2';
 function invitePage() {
   const v = circleView, trainer = v.role === 'trainer';
   if (v.code) return `<div class="hero">${backBar('My circle')}<h1>${trainer ? 'Add your trainer' : 'Train together'}</h1><div class="ticket">${buddy(5, 'hue0', 'mid')}<h2>${esc(me().name)}</h2>${qrPicture(inviteLink(v.code))}<p>Scan with a phone camera to join my circle</p></div></div>
-    <div class="sheet"><button class="main wide-btn" data-act="send-link">${arrow('M9 15l6-6M10 6l2-2a4 4 0 016 6l-2 2M14 18l-2 2a4 4 0 01-6-6l2-2')}Send as a link instead</button><p class="muted note">Works once, within 24 hours. Keep this open and you’ll see when they join.</p></div>`;
-  return `<div class="hero">${backBar('My circle')}<h1>Add someone</h1></div><div class="sheet"><div class="roles" role="radiogroup" aria-label="Who are they">${[['partner', 'Training partner', 'Share with each other'], ['trainer', 'Trainer', 'Follows your progress']].map(([k, l, note]) =>
+    <div class="sheet"><button class="main wide-btn" data-act="send-link">${arrow(LINK)}${v.setup === 'link' ? 'Send the link' : 'Send as a link instead'}</button><p class="muted note">Works once, within 24 hours. Keep this open and you’ll see when they join.</p></div>`;
+  if (!v.setup) return `<div class="hero">${backBar('My circle')}<h1>Add someone</h1></div><div class="sheet"><section><h2>Together now?</h2><p>One of you shows a code and the other scans it.</p><button class="main wide-btn" data-act="scan-code">${arrow('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 12h8')}Scan a code</button><button class="wide-btn" data-act="invite-setup" data-id="code">Show my code</button></section>
+    <section><h2>Not together?</h2><p>Send a link they can open on their phone.</p><button class="wide-btn" data-act="invite-setup" data-id="link">${arrow(LINK)}Send a link</button></section><p class="muted note">New to the app? Their email needs approving before they can sign in.</p></div>`;
+  return `<div class="hero">${backBar('Add someone', 'invite')}<h1>${v.setup === 'link' ? 'Send a link' : 'Show my code'}</h1></div><div class="sheet"><div class="roles" role="radiogroup" aria-label="Who are they">${[['partner', 'Training partner', 'Share with each other'], ['trainer', 'Trainer', 'Follows your progress']].map(([k, l, note]) =>
     `<button role="radio" data-act="invite-role" data-id="${k}" aria-checked="${v.role === k}"><b>${l}</b><small>${note}</small></button>`).join('')}</div>
-    <h2 class="gap">What can they see?</h2>${picker('new')}<button class="main wide-btn" data-act="invite-code" ${v.busy || !drafts.new.length ? 'disabled' : ''}>Show my code</button><p class="muted note">New to the app? Their email needs approving before they can sign in.</p></div>`;
+    <h2 class="gap">What can they see?</h2>${picker('new')}<button class="main wide-btn" data-act="invite-code" ${v.busy || !drafts.new.length ? 'disabled' : ''}>${v.setup === 'link' ? 'Make my link' : 'Show my code'}</button></div>`;
 }
 function watchInvite() {
   const before = clone(myShares), code = circleView.code; clearInterval(watching);
@@ -184,6 +188,7 @@ const shareActions = {
     changeShare(async () => { await api('shares', { method: 'POST', body: JSON.stringify({ viewer_email: p.email, name: p.name.slice(0, 40), role: 'partner', person: who, scopes }) }); say(`${p.name} can now see what you chose.`); }, 'That didn’t work. Please try again.');
   },
   invite: () => { closeCircle(); circleView = { invite: true, role: 'partner' }; drafts.new = ['workouts', 'habits']; },
+  'invite-setup': b => { circleView.setup = b.dataset.id; },
   'invite-role': b => { circleView.role = b.dataset.id; customFor = ''; drafts.new = b.dataset.id === 'trainer' ? SCOPES.map(s => s[0]) : ['workouts', 'habits']; },
   'invite-code': async () => {
     const v = circleView; v.busy = true;

@@ -116,7 +116,7 @@ const moodPicker = d => `<li class="tile wide plainwhite"><b id="mood-label">How
 const ring = (n, of) => `<svg class="ring" viewBox="0 0 48 48" role="img" aria-label="${n} of ${of} done"><circle cx="24" cy="24" r="20"/><circle class="fill" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="${of ? n / of * 100 : 0} 100" transform="rotate(-90 24 24)"/><text x="24" y="25">${n}/${of}</text></svg>`;
 const bar = p => `<svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6"/><rect class="fill" width="${Math.min(100, p * 100)}" height="6"/></svg>`;
 
-const blankDay = () => ({ type: '', mood: '', work: {}, steps: '', water: false, protein: false, sessionDone: false, knee: '', after: '', next: '' });
+const blankDay = () => ({ type: '', mood: '', work: {}, steps: '', water: false, protein: false, sessionDone: false, after: '', next: '' });
 const getDay = s => me().days[s] || blankDay();
 const editDay = s => me().days[s] ||= blankDay();
 const typeFor = s => getDay(s).type || me().plans[weekOf(s)]?.schedule[weekday(s)] || '';
@@ -189,8 +189,6 @@ function exerciseCard(e, d, open) {
 }
 
 const habitList = d => [+d.steps >= state.program.stepGoal, d.water, d.protein, !!(d.after || '').trim()];
-const kneeFace = n => n === '' ? 3 : +n === 0 ? 5 : +n < 4 ? 4 : +n < 6 ? 3 : +n < 8 ? 2 : 1;
-const kneeText = n => n === '' ? 'Slide to rate it' : +n === 0 ? 'No pain' : `${n} out of 10`;
 const tile = (key, cls, title, text, on, icon) => `<li class="tile ${cls} ${on ? 'on' : ''}"><button data-act="habit" data-id="${key}" aria-pressed="${!!on}"><span class="ico">${on ? tick : arrow(icon)}</span><b>${title}</b><small>${on ? 'Done' : text}</small></button></li>`;
 function habitCards(d) {
   const list = [...me().todos].sort((a, b) => a.done - b.done || (a.due || '9').localeCompare(b.due || '9'));
@@ -198,8 +196,6 @@ function habitCards(d) {
     <li class="tile wide peach"><label>Steps today<input class="huge" type="number" min="0" inputmode="numeric" placeholder="0" data-day="steps" value="${esc(d.steps)}"></label><div id="step-bar">${bar(d.steps / state.program.stepGoal || 0)}</div><p id="step-note">${stepNote(d.steps)}</p></li>
     ${tile('water', 'sky', 'Water', 'Stay hydrated', d.water, 'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z')}
     ${tile('protein', 'lemon', 'Protein', 'Small, frequent meals', d.protein, 'M12 3c4 0 7 7 7 11a7 7 0 01-14 0c0-4 3-11 7-11z')}
-    <li class="tile wide mint knee"><div class="split"><div><b id="knee-label">Knee pain</b><p id="knee-text">${kneeText(d.knee)}</p></div><span id="knee-face">${face(kneeFace(d.knee))}</span></div>
-      <input type="range" min="0" max="10" step="1" data-day="knee" value="${esc(d.knee || 0)}" aria-labelledby="knee-label" aria-valuetext="${kneeText(d.knee)}">${d.knee === '' ? '<button data-act="no-pain">No pain today</button>' : ''}</li>
     ${moodPicker(d)}
     <li class="tile wide lilac"><label><b>How I felt after</b><textarea data-day="after" rows="3" placeholder="Strong? Tired? Anything sore?">${esc(d.after)}</textarea></label></li>
     <li class="tile wide plainwhite"><label><b>How I felt the day after</b><textarea data-day="next" rows="2">${esc(d.next)}</textarea></label></li></ul>
@@ -262,7 +258,7 @@ const planView = plan => `<ol class="sched plain">${DAYS.map((n, i) => `<li clas
     <section><h2>Home workout</h2>${planRows(plan.home)}</section>
     ${plan.notes.length ? `<section class="lilac"><h2>Trainer’s notes</h2><ul>${plan.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></section>` : ''}`;
 
-const hasEntry = d => moodOf(d) || d.steps || d.water || d.protein || d.sessionDone || d.knee !== '' || d.after || d.next
+const hasEntry = d => moodOf(d) || d.steps || d.water || d.protein || d.sessionDone || d.after || d.next
   || Object.values(d.work).some(touched);
 const dayEntries = () => Object.keys(me().days).filter(s => hasEntry(me().days[s])).sort().reverse();
 const setLine = (w, i) => { const kg = typed(w, 'kg', i), rp = typed(w, 'rp', i), ang = typed(w, 'ang', i); return [kg && `${kg} kg`, ang && `${ang}°`, rp ? `${rp} ${isTimed(w.name) ? 'sec' : 'reps'}` : (w.planReps && !isCount(w.planReps) ? w.planReps.toLowerCase() : '')].filter(Boolean).join(' × '); };
@@ -276,13 +272,13 @@ function dayLines(s) {
   const d = me().days[s];
   const order = listFor(s, typeFor(s)).map(e => e.id), at = k => order.indexOf(k) < 0 ? 99 : order.indexOf(k);
   return { d, work: Object.entries(d.work).filter(([, w]) => touched(w)).sort((a, b) => at(a[0]) - at(b[0])).map(([k, w]) => isSimple(k) ? `${w.name}: done` : `${w.name}, ${workLine(w)}`),
-    facts: [d.steps && `${(+d.steps).toLocaleString()} steps`, d.water && 'Hydrated', d.protein && 'Enough protein', d.knee !== '' && `Knee pain ${d.knee}/10`].filter(Boolean) };
+    facts: [d.steps && `${(+d.steps).toLocaleString()} steps`, d.water && 'Hydrated', d.protein && 'Enough protein'].filter(Boolean) };
 }
 function weekFacts(n) {
   const days = dayEntries().filter(s => weekOf(s) === n), get = k => days.map(s => me().days[s][k]).filter(x => x !== '').map(Number);
-  const steps = get('steps'), knee = get('knee'), trained = days.filter(s => typeFor(s) !== 'Rest' && workoutDone(s)).length;
+  const steps = get('steps'), trained = days.filter(s => typeFor(s) !== 'Rest' && workoutDone(s)).length;
   const part = days.filter(s => !workoutDone(s) && Object.values(me().days[s].work).some(setsDone)).length;
-  return [`${trained} ${trained === 1 ? 'workout' : 'workouts'} completed`, part && `${part} partly done`, steps.length && `${Math.round(steps.reduce((a, b) => a + b) / steps.length).toLocaleString()} steps a day on average`, knee.length && `Highest knee pain ${Math.max(...knee)}/10`].filter(Boolean);
+  return [`${trained} ${trained === 1 ? 'workout' : 'workouts'} completed`, part && `${part} partly done`, steps.length && `${Math.round(steps.reduce((a, b) => a + b) / steps.length).toLocaleString()} steps a day on average`].filter(Boolean);
 }
 function weekText(n) {
   return [`${me().name}: training week ${n}`, weekFacts(n).join(' · '), ...dayEntries().filter(s => weekOf(s) === n).reverse().map(s => {
@@ -314,9 +310,9 @@ function programMap() {
 }
 function historyPage(shared) {
   const weeks = [...new Set(dayEntries().map(weekOf))], days = dayEntries(), avg = days.map(s => +me().days[s].steps).filter(Boolean);
-  const pains = days.map(s => me().days[s].knee).filter(x => x !== ''), done = days.filter(s => typeFor(s) !== 'Rest' && workoutDone(s)).length;
+  const done = days.filter(s => typeFor(s) !== 'Rest' && workoutDone(s)).length;
   const can = k => !shared || shared.scopes.includes(k);
-  const stats = `<div class="stats"><div class="lime"><b>${can('workouts') ? done : '–'}</b><small>${done === 1 ? 'workout' : 'workouts'} done</small></div><div class="lilac"><b>${avg.length ? Math.round(avg.reduce((x, y) => x + y) / avg.length).toLocaleString() : '–'}</b><small>steps a day</small></div><div class="peach"><b>${pains.length ? `${pains[0]}/10` : '–'}</b><small>latest knee pain</small></div></div>`;
+  const stats = `<div class="stats"><div class="lime"><b>${can('workouts') ? done : '–'}</b><small>${done === 1 ? 'workout' : 'workouts'} done</small></div><div class="lilac"><b>${avg.length ? Math.round(avg.reduce((x, y) => x + y) / avg.length).toLocaleString() : '–'}</b><small>steps a day</small></div></div>`;
   const now = weekOf(clampDate(today()));
   return page(`${esc(me().name)}’s history`, switcher() + stats + (can('workouts') ? programMap() : ''), `${shared ? `<p class="muted note">${esc(me().name)} shares: ${esc(scopeNames(shared.scopes))}. You can look but not change anything.</p>` : ''}${weeks.map(n => `<section><div class="dayhead"><h2>Week ${n}</h2>${shared ? '' : `<button class="main" data-act="share" data-id="${n}">Send summary</button>`}</div>
     <p>${esc(weekFacts(n).slice(can('workouts') ? 0 : 1).join(' · '))}</p>${days.filter(s => weekOf(s) === n).map(s => { const { d, facts } = dayLines(s);
@@ -394,7 +390,6 @@ const actions = {
     // Finishing the last set moves on to the next card; anything else keeps this one open.
     openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; save(); },
   card: b => { const list = listFor(date, typeFor(date)); openId = current(list, getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
-  'no-pain': () => { editDay(date).knee = '0'; save(); },
   mood: b => { const d = editDay(date); d.mood = d.mood === b.dataset.id ? '' : b.dataset.id; save(); }, // tap again to clear
   sub: b => { sub = b.dataset.id; },
   habit: b => { const d = editDay(date); d[b.dataset.id] = !d[b.dataset.id]; save(); },
@@ -452,7 +447,7 @@ document.addEventListener('click', ev => {
   // Rendering replaces the buttons, so put keyboard focus back where it was.
   const again = [...document.querySelectorAll(`[data-act="${act}"]`)].find(x => x.dataset.id === id && x.dataset.i === i && x.dataset.date === dt && x.dataset.tab === tb && !x.closest('[hidden]'));
   again?.focus({ preventScroll: true });
-  if (['tab', 'person', 'open', 'go-plan', 'edit', 'edit-save', 'copy', 'blank', 'view', 'open-shared', 'circle-home', 'circle-person', 'invite', 'join-no', 'share-back', 'share-stop'].includes(act)) scrollTo(0, 0);
+  if (['tab', 'person', 'open', 'go-plan', 'edit', 'edit-save', 'copy', 'blank', 'view', 'open-shared', 'circle-home', 'circle-person', 'invite', 'invite-setup', 'join-no', 'share-back', 'share-stop'].includes(act)) scrollTo(0, 0);
 });
 
 document.addEventListener('input', ev => {
@@ -465,10 +460,9 @@ document.addEventListener('input', ev => {
     }
   }
   else if (day) {
-    const n = el.type === 'number' && el.value !== '' ? String(Math.min(day === 'knee' ? 10 : 200000, Math.max(0, Math.round(+el.value)))) : el.value;
+    const n = el.type === 'number' && el.value !== '' ? String(Math.min(200000, Math.max(0, Math.round(+el.value)))) : el.value;
     editDay(date)[day] = el.type === 'checkbox' ? el.checked : n; save();
     if (day === 'steps') { document.getElementById('step-note').textContent = stepNote(n); document.getElementById('step-bar').innerHTML = bar(n / state.program.stepGoal); }
-    if (day === 'knee') { document.getElementById('knee-face').innerHTML = face(kneeFace(n)); document.getElementById('knee-text').textContent = kneeText(n); el.setAttribute('aria-valuetext', kneeText(n)); }
     if (day === 'type') { openId = undefined; render(); }
   } else if (edit === 'notes') editing.notes = el.value.split('\n');
   else if (edit === 'schedule') editing.schedule[i] = el.value;
