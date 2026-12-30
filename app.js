@@ -25,7 +25,6 @@ const valid = s => isObj(s) && s.version === 3 && isObj(s.program) && isObj(s.pe
 let state = null, base = null, rev = 0;
 let who = localStorage.getItem('training-person') || '', sub = 'workout';
 const openRows = new Set(); // rows opened on the History page
-const opened = new Set(); // finished cards the user has reopened
 const me = () => state.people[who];
 let tab = 'training', date = null, week = 1, editing = null;
 let syncing = null, again = false, timer = 0, stale = false;
@@ -69,7 +68,7 @@ function sync() {
       if (e instanceof SignedOut) { status(''); render(); if (state) say('Please sign in again. Anything not yet synced is still on this device.'); }
       else {
         status(state ? (same(state, base) ? 'Offline' : 'Saved on this device, not synced yet') : '');
-        if (!state) document.getElementById('app').innerHTML = '<section class="login"><h2>Couldn’t load your plan</h2><p>Check your connection and try again.</p><button class="main" data-act="retry">Try again</button></section>';
+        if (!state) document.getElementById('app').innerHTML = page('No connection', '', '<section><p>Your plan couldn’t load. Check your internet and try again.</p><button class="main" data-act="retry">Try again</button></section>');
         clearTimeout(timer); timer = setTimeout(sync, 30000);
       }
       return false;
@@ -77,8 +76,19 @@ function sync() {
   })().finally(() => { syncing = null; });
   return syncing;
 }
-const loginPage = () => `<section class="login"><h2>Sign in</h2><form id="login"><label>Email<input type="email" name="email" autocomplete="username" required></label>
-  <label>Password<input type="password" name="password" autocomplete="current-password" required></label><button class="main">Sign in</button></form></section>`;
+// Every page is a dark top with a light, rounded sheet below it.
+const page = (title, top, body) => `<div class="hero"><h1>${title}</h1>${top}</div><div class="sheet">${body}</div>`;
+const loginPage = () => page('Ready to train?', `<div class="faces" aria-hidden="true">${[5, 4, 3, 2, 1].map(n => face(n)).join('')}</div>`, `<section><h2>Sign in</h2><form id="login"><label class="grow">Email<input type="email" name="email" autocomplete="username" required></label>
+  <label class="grow">Password<input type="password" name="password" autocomplete="current-password" required></label><button class="main">Sign in</button></form></section>`);
+
+// Faces: 5 is happiest, 1 is hurting.
+function face(n) {
+  const eyes = { 5: 'M10 18q3-5 6 0M24 18q3-5 6 0', 4: 'M13 16v2M27 16v2', 3: 'M13 17h.1M27 17h.1', 2: 'M9 15l6-3M31 15l-6-3M13 19h.1M27 19h.1', 1: 'M10 14l5 3-5 3M30 14l-5 3 5 3' }[n];
+  const mouth = { 5: 'M11 24q9 10 18 0', 4: 'M13 25q7 5 14 0', 3: 'M14 27h12', 2: 'M14 29q6-5 12 0', 1: 'M13 30q3.5-5 7 0t7 0' }[n];
+  return `<svg class="face f${n}" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="${n > 3 ? 20 : 12}"/><path d="${eyes}${mouth}"/></svg>`;
+}
+const ring = (n, of) => `<svg class="ring" viewBox="0 0 48 48" role="img" aria-label="${n} of ${of} done"><circle cx="24" cy="24" r="20"/><circle class="fill" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="${of ? n / of * 100 : 0} 100" transform="rotate(-90 24 24)"/><text x="24" y="25">${n}/${of}</text></svg>`;
+const bar = p => `<svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6"/><rect class="fill" width="${Math.min(100, p * 100)}" height="6"/></svg>`;
 
 const blankDay = () => ({ type: '', work: {}, steps: '', water: false, protein: false, sessionDone: false, knee: '', after: '', next: '' });
 const getDay = s => me().days[s] || blankDay();
@@ -107,16 +117,16 @@ function workoutDone(s) {
 
 function weekStrip() {
   const first = addDays(state.program.start, (weekOf(date) - 1) * 7);
-  return `<div class="weekbar">
-    <button data-act="move" data-n="-7" aria-label="Previous week" ${weekOf(date) === 1 ? 'disabled' : ''}>←</button>
-    <strong>Week ${weekOf(date)} of ${state.program.weeks}</strong>
-    <button data-act="move" data-n="7" aria-label="Next week" ${weekOf(date) === state.program.weeks ? 'disabled' : ''}>→</button></div>
+  return `<div class="weekbar"><h1>${parse(date).toLocaleDateString('en-AU', { month: 'long' })}</h1><div class="twin">
+    <button data-act="move" data-n="-7" aria-label="Previous week" ${weekOf(date) === 1 ? 'disabled' : ''}>${arrow('M15 6l-6 6 6 6')}</button><button data-act="move" data-n="7" aria-label="Next week" ${weekOf(date) === state.program.weeks ? 'disabled' : ''}>${arrow('M9 6l6 6-6 6')}</button></div></div>
+  <p class="weekno">Week ${weekOf(date)} of ${state.program.weeks}</p>
   <div class="strip">${DAYS.map((n, i) => {
     const s = addDays(first, i), done = workoutDone(s);
-    return `<button data-act="day" data-date="${s}" aria-pressed="${s === date}" class="${s === today() ? 'is-today' : ''}">
-      <span>${n}</span><b>${parse(s).getDate()}</b><small>${done ? '✓ ' : ''}${esc(typeFor(s) || '–')}</small></button>`;
+    return `<button data-act="day" data-date="${s}" aria-pressed="${s === date}" class="${s === today() ? 'is-today' : ''} ${done ? 'is-done' : ''}" aria-label="${pretty(s)}, ${esc(typeFor(s) || 'no plan')}${done ? ', done' : ''}">
+      <span>${n}</span><small>${esc(typeFor(s) || '–')}</small><b>${parse(s).getDate()}</b></button>`;
   }).join('')}</div>`;
 }
+const arrow = p => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
 
 const tick = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const picture = (a, name) => a.photo ? `<img src="art/${a.photo}.svg" alt="Drawing of ${esc(name.toLowerCase())}" loading="lazy" width="864" height="648">` : '';
@@ -129,49 +139,60 @@ function setLog(e, w, a) {
     `<tr><td>${i + 1}</td>${kg ? `<td>${field('kg', i, 'weight in kg', e.weight, '–')}</td>` : ''}<td>${field('rp', i, 'reps', isCount(e.reps) ? e.reps : '', 'How many?')}</td>
       <td><button data-act="set" data-id="${id}" data-i="${i}" aria-pressed="${!!w.sets?.[i]}" aria-label="${esc(e.name)} set ${i + 1} done">${tick}</button></td></tr>`).join('')}</tbody></table>`;
 }
-function exerciseCard(e, d) {
-  const w = d.work[e.id] || {}, a = about(e), done = setsDone(w) >= e.sets, shut = done && !opened.has(date + e.id), id = esc(e.id);
-  if (shut) return `<li class="card shut"><span class="donemark">${tick}</span><div><h3>${esc(e.name)}</h3><p class="muted">${isSimple(e.id) ? 'Done' : esc(workLine(w))}</p></div>
-    <button class="quiet" data-act="reopen" data-id="${id}" aria-label="Open ${esc(e.name)}">Open</button></li>`;
-  return `<li class="card">${picture(a, e.name)}<div class="cardbody"><h3>${esc(e.name)}</h3>
-    ${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : `<p class="target">${esc(target(e))}</p>${e.note ? `<p class="muted">${esc(e.note)}</p>` : ''}`}
+// The workout is a stack of cards with one open: the one you picked, or else the first unfinished one.
+let openId;
+const current = (list, d) => openId !== undefined ? openId : list.find(e => setsDone(d.work[e.id]) < e.sets)?.id;
+function exerciseCard(e, d, open) {
+  const w = d.work[e.id] || {}, a = about(e), n = Math.min(setsDone(w), e.sets), done = n >= e.sets, id = esc(e.id);
+  const spec = isSimple(e.id) ? e.note.split('. ')[0] : done ? workLine(w) : target(e);
+  return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${id}"><button class="cardhead" data-act="card" data-id="${id}" aria-expanded="${open}"><span><b>${esc(e.name)}</b><small>${esc(spec)}</small></span>${ring(n, e.sets)}</button>
+    ${open ? `<div class="cardbody">${picture(a, e.name)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : e.note ? `<p>${esc(e.note)}</p>` : ''}
     ${e.flag ? `<p class="flag">${esc(e.flag)}</p>` : ''}${facts(a)}
-    ${isSimple(e.id) ? `<div class="sets"><button data-act="set" data-id="${id}" data-i="0" aria-pressed="${done}">${done ? tick : ''}Done</button></div>` : setLog(e, w, a)}</div></li>`;
+    ${isSimple(e.id) ? `<button class="big" data-act="set" data-id="${id}" data-i="0" aria-pressed="${done}">${tick}${done ? 'Done' : 'Mark done'}</button>` : setLog(e, w, a)}</div>` : ''}</li>`;
 }
 
 const habitList = d => [+d.steps >= state.program.stepGoal, d.water, d.protein, !!(d.after || '').trim()];
-const toggle = (key, title, text, on) => `<li class="card habit"><div><h3>${title}</h3><p class="muted">${text}</p></div><button data-act="habit" data-id="${key}" aria-pressed="${!!on}" aria-label="${title}">${on ? tick : ''}${on ? 'Done' : 'Mark done'}</button></li>`;
+const kneeFace = n => n === '' ? 3 : +n === 0 ? 5 : +n < 4 ? 4 : +n < 6 ? 3 : +n < 8 ? 2 : 1;
+const kneeText = n => n === '' ? 'Slide to rate it' : +n === 0 ? 'No pain' : `${n} out of 10`;
+const tile = (key, cls, title, text, on, icon) => `<li class="tile ${cls} ${on ? 'on' : ''}"><button data-act="habit" data-id="${key}" aria-pressed="${!!on}"><span class="ico">${on ? tick : arrow(icon)}</span><b>${title}</b><small>${on ? 'Done' : text}</small></button></li>`;
 function habitCards(d) {
   const list = [...me().todos].sort((a, b) => a.done - b.done || (a.due || '9').localeCompare(b.due || '9'));
-  return `<ul class="cards plain">
-    <li class="card"><div class="cardbody"><h3>Steps</h3><label>Steps today (goal ${state.program.stepGoal.toLocaleString()})<input type="number" min="0" inputmode="numeric" data-day="steps" value="${esc(d.steps)}"></label><p id="step-note" class="muted">${stepNote(d.steps)}</p></div></li>
-    ${toggle('water', 'Water', 'Stay hydrated through the day.', d.water)}
-    ${toggle('protein', 'Protein', 'Smaller, more frequent meals are easier to digest.', d.protein)}
-    <li class="card"><div class="cardbody"><h3>Knee check</h3><label>Knee pain (0 none, 10 worst)<input type="number" min="0" max="10" inputmode="numeric" data-day="knee" value="${esc(d.knee)}"></label></div></li>
-    <li class="card"><div class="cardbody"><h3>Training diary</h3><label>How I felt after<textarea data-day="after" rows="3">${esc(d.after)}</textarea></label></div></li>
-    <li class="card"><div class="cardbody"><h3>The day after</h3><label>How I felt the day after this one<textarea data-day="next" rows="3">${esc(d.next)}</textarea></label></div></li></ul>
-  <h2 class="gap">To-dos</h2><ul class="cards plain">${list.map(t => { const late = !t.done && t.due && t.due < today(); return `<li class="card habit ${t.done ? 'done' : ''}"><div><h3>${esc(t.text)}</h3>${t.due ? `<p class="${late ? 'late' : 'muted'}">${late ? 'Overdue, ' : 'Due '}${short(t.due)}</p>` : ''}
-      <button class="quiet" data-act="todo-delete" data-id="${esc(t.id)}" aria-label="Delete ${esc(t.text)}">Delete</button></div>
-      <button data-act="todo" data-id="${esc(t.id)}" aria-pressed="${t.done}" aria-label="${esc(t.text)}">${t.done ? tick : ''}${t.done ? 'Done' : 'Mark done'}</button></li>`; }).join('')}
-    <li class="card"><div class="cardbody"><h3>Add a to-do</h3><form id="todo-form"><label class="grow">What needs doing?<input name="text" required maxlength="200"></label><label>Due (optional)<input type="date" name="due"></label><button class="main">Add</button></form></div></li></ul>`;
+  return `<ul class="bento plain">
+    <li class="tile wide peach"><label>Steps today<input class="huge" type="number" min="0" inputmode="numeric" placeholder="0" data-day="steps" value="${esc(d.steps)}"></label><div id="step-bar">${bar(d.steps / state.program.stepGoal || 0)}</div><p id="step-note">${stepNote(d.steps)}</p></li>
+    ${tile('water', 'sky', 'Water', 'Stay hydrated', d.water, 'M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z')}
+    ${tile('protein', 'lemon', 'Protein', 'Small, frequent meals', d.protein, 'M12 3c4 0 7 7 7 11a7 7 0 01-14 0c0-4 3-11 7-11z')}
+    <li class="tile wide mint knee"><div class="split"><div><b id="knee-label">Knee pain</b><p id="knee-text">${kneeText(d.knee)}</p></div><span id="knee-face">${face(kneeFace(d.knee))}</span></div>
+      <input type="range" min="0" max="10" step="1" data-day="knee" value="${esc(d.knee || 0)}" aria-labelledby="knee-label" aria-valuetext="${kneeText(d.knee)}">${d.knee === '' ? '<button data-act="no-pain">No pain today</button>' : ''}</li>
+    <li class="tile wide lilac"><label><b>How I felt after</b><textarea data-day="after" rows="3" placeholder="Strong? Tired? Anything sore?">${esc(d.after)}</textarea></label></li>
+    <li class="tile wide plainwhite"><label><b>How I felt the day after</b><textarea data-day="next" rows="2">${esc(d.next)}</textarea></label></li></ul>
+  <h2 class="gap">To-dos</h2><ul class="todos plain">${list.map(t => { const late = !t.done && t.due && t.due < today(); return `<li class="${t.done ? 'done' : ''}"><button class="check" data-act="todo" data-id="${esc(t.id)}" aria-pressed="${t.done}" aria-label="${esc(t.text)}">${tick}</button><div><b>${esc(t.text)}</b>${t.due ? `<small class="${late ? 'late' : ''}">${late ? 'Overdue, ' : 'Due '}${short(t.due)}</small>` : ''}</div>
+      <button class="quiet" data-act="todo-delete" data-id="${esc(t.id)}" aria-label="Delete ${esc(t.text)}">${arrow('M7 7l10 10M17 7L7 17')}</button></li>`; }).join('')}</ul>
+    <section><h2>Add a to-do</h2><form id="todo-form"><label class="grow">What needs doing?<input name="text" required maxlength="200"></label><label>Due (optional)<input type="date" name="due"></label><button class="main">Add</button></form></section>`;
 }
 
+function dayCard(d, type, plan, list, count) {
+  const next = list.find(e => setsDone(d.work[e.id]) < e.sets), all = plan && workoutDone(date);
+  const title = !plan ? 'No plan yet' : type === 'Rest' ? 'Rest day' : type === 'Pilates' ? 'Pilates day' : `${type} day`;
+  const text = !plan ? 'Add this week’s plan to get started.' : all ? (type === 'Rest' ? 'Rested and ready.' : 'All done. Great work!') : list.length ? (count ? `${count} of ${list.length} done. Next: ${next.name.toLowerCase()}` : `${list.length} cards. Start with ${next.name.toLowerCase()}`) : type === 'Rest' ? 'Let your body recover.' : 'Mark it done after your session.';
+  return `<div class="drop c${weekday(date)}"></div><div class="daycard"><div><h2>${esc(title)}</h2><p>${esc(text)}</p></div>${face(all ? 5 : count ? 4 : 3)}</div>`;
+}
 function trainingPage() {
   const d = getDay(date), type = typeFor(date), plan = me().plans[weekOf(date)], list = listFor(date, type);
-  const count = list.filter(e => setsDone(d.work[e.id]) >= e.sets).length, habits = habitList(d);
+  const count = list.filter(e => setsDone(d.work[e.id]) >= e.sets).length, habits = habitList(d), open = current(list, d);
   const tabs = [['workout', plan ? type : 'Workout', list.length ? `${count}/${list.length}` : ''], ['habits', 'Daily habits', `${habits.filter(Boolean).length}/${habits.length}`]];
   let work;
   if (!plan) work = `<section><p>There’s no plan for week ${weekOf(date)} yet.</p><button class="main" data-act="go-plan">Add the week ${weekOf(date)} plan</button></section>`;
-  else if (list.length) work = `<ol class="cards plain">${list.map(e => exerciseCard(e, d)).join('')}</ol>`;
-  else work = `<ul class="cards plain">${toggle('sessionDone', esc(type), type === 'Rest' ? 'Let your body recover today.' : 'Mark this done after your session.', d.sessionDone)}</ul>`;
-  return `${weekStrip()}<div class="dayhead"><h2>${pretty(date)}</h2>${date !== today() && today() === clampDate(today()) ? '<button data-act="day" data-date="' + today() + '">Go to today</button>' : ''}</div>
-  <div class="subtabs" role="group" aria-label="Show">${tabs.map(([k, l, n]) => `<button data-act="sub" data-id="${k}" aria-pressed="${sub === k}">${esc(l)}${n ? ` <small>${n}</small>` : ''}</button>`).join('')}</div>
-  ${sub === 'habits' ? habitCards(d) : `${work}${plan ? `<label class="swap">Doing something else today?<select data-day="type">${TYPES.map(t => `<option ${t === type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}`}`;
+  else if (list.length) work = `<ol class="stack plain">${list.map(e => exerciseCard(e, d, e.id === open)).join('')}</ol>`;
+  else work = `<button class="big solo" data-act="habit" data-id="sessionDone" aria-pressed="${!!d.sessionDone}">${tick}${d.sessionDone ? 'Done' : type === 'Rest' ? 'Mark rest day done' : `Mark ${esc(type)} done`}</button>`;
+  return `<div class="hero day">${weekStrip()}${dayCard(d, type, plan, list, count)}</div>
+  <div class="sheet"><div class="subtabs" role="group" aria-label="Show">${tabs.map(([k, l, n]) => `<button data-act="sub" data-id="${k}" aria-pressed="${sub === k}">${esc(l)}${n ? ` <small>${n}</small>` : ''}</button>`).join('')}</div>
+  ${sub === 'habits' ? habitCards(d) : `${work}${plan ? `<label class="swap">Doing something else today?<select data-day="type">${TYPES.map(t => `<option ${t === type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}`}
+  ${date !== today() && today() === clampDate(today()) ? `<button class="main back" data-act="day" data-date="${today()}">Go to today</button>` : ''}</div>`;
 }
 const stepNote = n => !n ? '' : +n >= state.program.stepGoal ? '✓ Goal reached' : `${(state.program.stepGoal - n).toLocaleString()} to go`;
 
-const planTable = list => `<div class="scroll"><table><thead><tr><th>Exercise<th>Weight<th>Reps<th>Sets<th>Notes</tr></thead><tbody>${list.map(e =>
-  `<tr><td>${esc(e.name)}<br><small class="muted">${esc(about(e).equipment)}</small><td>${e.weight ? esc(e.weight) + ' kg' : '–'}<td>${esc(e.reps || '–')}<td>${esc(e.sets)}<td>${esc(e.note)}${e.flag ? `<p class="flag">${esc(e.flag)}</p>` : ''}</tr>`).join('')}</tbody></table></div>`;
+const specOf = e => [e.weight && `${e.weight} kg`, isCount(e.reps) ? `${e.reps} reps` : e.reps, `${e.sets} ${e.sets == 1 ? 'set' : 'sets'}`].filter(Boolean).join(' · ');
+const planRows = list => `<ul class="planrows plain">${list.map(e => `<li><span class="thumb">${picture(about(e), e.name)}</span><div><b>${esc(e.name)}</b><small>${esc(specOf(e))}</small>${e.note ? `<small>${esc(e.note)}</small>` : ''}${e.flag ? `<p class="flag">${esc(e.flag)}</p>` : ''}</div></li>`).join('')}</ul>`;
 const editTable = kind => `<div class="editlist">${editing[kind].map((e, i) => `<fieldset><legend>${esc(e.name || 'New exercise')}</legend>
   ${[['name', 'Exercise'], ['weight', 'Weight (kg)'], ['reps', 'Reps'], ['sets', 'Sets'], ['note', 'Notes'], ['equipment', 'Equipment'], ['muscles', 'Muscles']].map(([k, l]) =>
     `<label>${l}<input data-edit="${kind}" data-i="${i}" data-k="${k}" ${k === 'sets' ? 'type="number" min="1" max="10"' : ''} value="${esc(e[k])}" ${k === 'equipment' ? `placeholder="${esc(about(e).equipment)}"` : k === 'muscles' ? `placeholder="${esc(about(e).main.join(', '))}"` : ''}></label>`).join('')}
@@ -180,25 +201,26 @@ const editTable = kind => `<div class="editlist">${editing[kind].map((e, i) => `
 
 function planPage() {
   const plan = me().plans[week], first = addDays(state.program.start, (week - 1) * 7);
+  const wrap = body => page('Your plan', picker, body);
   const picker = `<div class="dayhead"><label>Week<select id="week">${Array.from({ length: state.program.weeks }, (_, i) => i + 1).map(n =>
     `<option value="${n}" ${n === week ? 'selected' : ''}>Week ${n}${me().plans[n] ? '' : ' (no plan yet)'}</option>`).join('')}</select></label>
     ${plan && !editing ? '<button data-act="edit">Edit this week</button>' : ''}</div>
     <p class="muted">${short(first)} to ${short(addDays(first, 6))}</p>`;
-  if (editing) return `${picker}<section><h2>Schedule</h2><div class="schedule">${DAYS.map((n, i) => `<label>${n}<select data-edit="schedule" data-i="${i}">${TYPES.map(t =>
+  if (editing) return wrap(`<section><h2>Schedule</h2><div class="schedule">${DAYS.map((n, i) => `<label>${n}<select data-edit="schedule" data-i="${i}">${TYPES.map(t =>
       `<option ${editing.schedule[i] === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}</div>
     <label>Warm up<input data-edit="warmup" value="${esc(editing.warmup)}"></label><label>Cool down<input data-edit="cooldown" value="${esc(editing.cooldown)}"></label></section>
     <section><h2>Gym workout</h2>${editTable('gym')}</section><section><h2>Home workout</h2>${editTable('home')}</section>
     <section><h2>Notes</h2><label>One note per line<textarea data-edit="notes" rows="6">${esc(editing.notes.join('\n'))}</textarea></label></section>
-    <div class="actions"><button class="main" data-act="edit-save">Save week ${week}</button><button data-act="edit-cancel">Cancel</button></div>`;
+    <div class="actions"><button class="main" data-act="edit-save">Save week ${week}</button><button data-act="edit-cancel">Cancel</button></div>`);
   if (!plan) {
     const from = Object.keys(me().plans).map(Number).filter(n => n < week).sort((a, b) => b - a)[0];
-    return `${picker}<section><h2>No plan for week ${week} yet</h2><p>When your trainer sends it, start from an earlier week and change what’s different.</p>
-      <div class="actions">${from ? `<button class="main" data-act="copy" data-from="${from}">Start from week ${from}</button>` : ''}<button data-act="blank">Start empty</button></div></section>`;
+    return wrap(`<section><h2>No plan for week ${week} yet</h2><p>When your trainer sends it, start from an earlier week and change what’s different.</p>
+      <div class="actions">${from ? `<button class="main" data-act="copy" data-from="${from}">Start from week ${from}</button>` : ''}<button data-act="blank">Start empty</button></div></section>`);
   }
-  return `${picker}<section><h2>Schedule</h2><ol class="schedule plain">${DAYS.map((n, i) => `<li><span class="muted">${n}</span><b>${esc(plan.schedule[i])}</b></li>`).join('')}</ol></section>
-    <section><h2>Gym workout</h2>${plan.warmup ? `<p><strong>Warm up:</strong> ${esc(plan.warmup)}</p>` : ''}${planTable(plan.gym)}${plan.cooldown ? `<p><strong>Cool down:</strong> ${esc(plan.cooldown)}</p>` : ''}</section>
-    <section><h2>Home workout</h2>${planTable(plan.home)}</section>
-    <section><h2>Trainer’s notes</h2><ul>${plan.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></section>`;
+  return wrap(`<ol class="sched plain">${DAYS.map((n, i) => `<li class="t-${esc(plan.schedule[i].toLowerCase())}"><small>${n}</small><b>${esc(plan.schedule[i])}</b></li>`).join('')}</ol>
+    <section><h2>Gym workout</h2>${plan.warmup ? `<p><b>Warm up:</b> ${esc(plan.warmup)}</p>` : ''}${planRows(plan.gym)}${plan.cooldown ? `<p><b>Cool down:</b> ${esc(plan.cooldown)}</p>` : ''}</section>
+    <section><h2>Home workout</h2>${planRows(plan.home)}</section>
+    ${plan.notes.length ? `<section class="lilac"><h2>Trainer’s notes</h2><ul>${plan.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></section>` : ''}`);
 }
 
 const hasEntry = d => d.steps || d.water || d.protein || d.sessionDone || d.knee !== '' || d.after || d.next
@@ -242,35 +264,45 @@ function checklist(s) {
       <div class="more">${facts(a)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : `<table class="log read"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : ''}<th>Reps</th><th>Done</th></tr></thead><tbody>${Array.from({ length: n }, (_, i) =>
         `<tr><td>${i + 1}</td>${kg ? `<td>${esc(typed(w, 'kg', i) || '–')}</td>` : ''}<td>${esc(typed(w, 'rp', i) || (w.sets?.[i] && w.planReps && !isCount(w.planReps) ? w.planReps : '–'))}</td><td>${w.sets?.[i] ? tick + '<span class="sr">Yes</span>' : 'No'}</td></tr>`).join('')}</tbody></table>`}</div></details>`; }).join('')}</div>`;
 }
+// The whole program at a glance: a column per week, a square per day.
+function programMap() {
+  const { start, weeks } = state.program, now = today();
+  const cells = Array.from({ length: weeks * 7 }, (_, i) => {
+    const s = addDays(start, i), d = me().days[s], c = workoutDone(s) ? 'full' : d && Object.values(d.work).some(touched) ? 'part' : '';
+    return `<rect class="${c} ${s === now ? 'now' : ''}" x="${Math.floor(i / 7) * 10 + 1}" y="${i % 7 * 10 + 1}" width="8" height="8" rx="2.6"/>`;
+  }).join('');
+  return `<svg class="map" viewBox="0 0 ${weeks * 10} 70" role="img" aria-label="${weeks}-week program, one column per week">${cells}</svg><p class="key"><i class="full"></i>Done <i class="part"></i>Partly done <i class="now"></i>Today</p>`;
+}
 function historyPage() {
-  const weeks = [...new Set(dayEntries().map(weekOf))];
-  return `<h2>${esc(me().name)}’s history</h2>${weeks.map(n => `<section><div class="dayhead"><h2>Week ${n}</h2><button data-act="share" data-id="${n}">Share with trainer</button></div>
-    <p>${esc(weekFacts(n).join(' · '))}</p>${dayEntries().filter(s => weekOf(s) === n).map(s => { const { d, facts } = dayLines(s);
+  const weeks = [...new Set(dayEntries().map(weekOf))], days = dayEntries(), avg = days.map(s => +me().days[s].steps).filter(Boolean);
+  const pains = days.map(s => me().days[s].knee).filter(x => x !== ''), done = days.filter(s => typeFor(s) !== 'Rest' && workoutDone(s)).length;
+  const stats = `<div class="stats"><div class="lime"><b>${done}</b><small>${done === 1 ? 'workout' : 'workouts'} done</small></div><div class="lilac"><b>${avg.length ? Math.round(avg.reduce((x, y) => x + y) / avg.length).toLocaleString() : '–'}</b><small>steps a day</small></div><div class="peach"><b>${pains.length ? `${pains[0]}/10` : '–'}</b><small>latest knee pain</small></div></div>`;
+  return page(`${esc(me().name)}’s history`, stats + programMap(), `${weeks.map(n => `<section><div class="dayhead"><h2>Week ${n}</h2><button class="main" data-act="share" data-id="${n}">Share with trainer</button></div>
+    <p>${esc(weekFacts(n).join(' · '))}</p>${days.filter(s => weekOf(s) === n).map(s => { const { d, facts } = dayLines(s);
       return `<article><div class="dayhead"><h3>${pretty(s)}</h3><button data-act="open" data-date="${s}">Edit day</button></div>
-      <p><strong>${esc(typeFor(s) || 'No plan')}</strong>${workoutDone(s) ? ' ✓ Completed' : ''}</p>${checklist(s)}
-      ${facts.length ? `<p class="muted">${esc(facts.join(' · '))}</p>` : ''}${d.after ? `<p class="diary"><strong>After:</strong> ${esc(d.after)}</p>` : ''}${d.next ? `<p class="diary"><strong>Day after:</strong> ${esc(d.next)}</p>` : ''}</article>`; }).join('')}</section>`).join('')
-      || '<section><p>Nothing logged yet. Finish a card on the Training page and it will show up here.</p></section>'}
-    ${me().assessments.length ? `<section><h2>Fitness assessments</h2>${me().assessments.map(a => `<h3>${esc(a.title)}</h3><div class="scroll"><table><thead><tr><th>Exercise<th>Weight<th>Reps<th>Notes</tr></thead><tbody>${a.rows.map(r =>
-      `<tr>${r.map(c => `<td>${esc(c || '–')}`).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}</section>` : ''}`;
+      <p><b>${esc(typeFor(s) || 'No plan')}</b>${workoutDone(s) ? ' ✓ Completed' : ''}</p>${checklist(s)}
+      ${facts.length ? `<p class="muted">${esc(facts.join(' · '))}</p>` : ''}${d.after ? `<p class="diary"><b>After:</b> ${esc(d.after)}</p>` : ''}${d.next ? `<p class="diary"><b>Day after:</b> ${esc(d.next)}</p>` : ''}</article>`; }).join('')}</section>`).join('')
+      || '<section><h2>Nothing logged yet</h2><p>Finish a card on the Training page and it will show up here.</p></section>'}
+    ${me().assessments.map(a => `<section><h2>Assessment</h2><p class="muted">${esc(a.title)}</p><ul class="results plain">${a.rows.map(([n, kg, reps, note]) =>
+      `<li><b>${esc(n)}</b><span>${esc([kg && kg !== '?' ? kg : '', reps && (isCount(reps) ? `${reps} reps` : reps)].filter(Boolean).join(' × ') || 'Not recorded')}</span>${note ? `<small>${esc(note)}</small>` : ''}</li>`).join('')}</ul></section>`).join('')}`);
 }
 function accountPage() {
   const people = Object.entries(state.people);
-  return `<h2>Who’s training?</h2><ul class="cards plain">${people.map(([k, p]) => `<li class="card habit"><div><h3>${esc(p.name)}</h3><p class="muted">${k === who ? 'Showing now on this device' : 'Own plan, to-dos and history'}</p>
-      ${people.length > 1 && k !== who ? `<button class="quiet" data-act="person-delete" data-id="${esc(k)}">Remove</button>` : ''}</div>
-      <button data-act="person" data-id="${esc(k)}" aria-pressed="${k === who}" aria-label="Switch to ${esc(p.name)}">${k === who ? tick + 'Selected' : 'Switch'}</button></li>`).join('')}
-    <li class="card"><div class="cardbody"><h3>Add someone</h3><p class="muted">They start with ${esc(me().name)}’s exercises, with the weights left blank.</p><form id="person-form"><label class="grow">Name<input name="name" required maxlength="40"></label><button class="main">Add</button></form></div></li></ul>
+  return page('Who’s training?', '', `<ul class="people plain">${people.map(([k, p]) => `<li><button data-act="person" data-id="${esc(k)}" aria-pressed="${k === who}"><span class="avatar">${esc(p.name[0])}</span><span><b>${esc(p.name)}</b><small>${k === who ? 'Showing now on this device' : 'Tap to switch'}</small></span>${k === who ? tick : arrow('M9 6l6 6-6 6')}</button></li>`).join('')}</ul>
     <p class="muted">Everyone here shares one sign-in, so each person can see the others’ entries.</p>
+    <section><h2>Add someone</h2><p>They start with ${esc(me().name)}’s exercises, with the weights left blank.</p><form id="person-form"><label class="grow">Name<input name="name" required maxlength="40"></label><button class="main">Add</button></form></section>
+    ${people.length > 1 ? `<section><h2>Remove someone</h2><p>This deletes their plan and history.</p><div class="actions">${people.filter(([k]) => k !== who).map(([k, p]) => `<button data-act="person-delete" data-id="${esc(k)}">Remove ${esc(p.name)}</button>`).join('')}</div></section>` : ''}
     <section><h2>Backup</h2><p>Your entries sync to your private account. A backup gives you your own copy too.</p>
       <div class="actions"><button data-act="export">Download backup</button><label class="file">Restore backup<input type="file" id="import" accept=".json,application/json"></label></div></section>
-    <section><h2>Sign out</h2><p>This removes everyone’s plans and history from this device. They stay in your account.</p><button data-act="sign-out">Sign out</button></section>`;
+    <section><h2>Sign out</h2><p>This removes everyone’s plans and history from this device. They stay in your account.</p><button data-act="sign-out">Sign out</button></section>`);
 }
 
 function render() {
   stale = false;
   const ready = !!(session() && state);
   document.querySelector('nav').hidden = !ready;
-  const chip = document.getElementById('who'); chip.hidden = !ready; if (ready) chip.textContent = me().name;
-  if (!ready) { document.getElementById('app').innerHTML = session() ? '<p class="muted">Loading your plan…</p>' : loginPage(); return; }
+  const chip = document.getElementById('who'); chip.hidden = !ready; if (ready) chip.innerHTML = `<span class="avatar">${esc(me().name[0])}</span>${esc(me().name)}`;
+  if (!ready) { document.getElementById('app').innerHTML = session() ? page('Loading your plan…', '', '') : loginPage(); return; }
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   document.getElementById('app').innerHTML = { training: trainingPage, plan: planPage, history: historyPage, account: accountPage }[tab]();
 }
@@ -283,21 +315,23 @@ function workEntry(id) {
 
 const actions = {
   tab: b => { if (!leaveEdit()) return; tab = b.dataset.tab; if (tab === 'plan') week = weekOf(date); },
-  day: b => { date = b.dataset.date; },
-  move: b => { date = clampDate(addDays(date, +b.dataset.n)); },
-  open: b => { date = b.dataset.date; tab = 'training'; sub = 'workout'; },
+  day: b => { date = b.dataset.date; openId = undefined; },
+  move: b => { openId = undefined; date = clampDate(addDays(date, +b.dataset.n)); },
+  open: b => { openId = undefined; date = b.dataset.date; tab = 'training'; sub = 'workout'; },
   'go-plan': () => { week = weekOf(date); tab = 'plan'; },
-  set: b => { const w = workEntry(b.dataset.id); const i = +b.dataset.i, on = !w.sets[i];
+  set: b => { const w = workEntry(b.dataset.id); const i = +b.dataset.i, on = !w.sets[i], before = setsDone(w);
     for (let n = 0; n < i; n++) w.sets[n] ??= false; // no gaps, so it saves cleanly
     w.sets[i] = on;
     // Ticking an untouched set records the numbers it was showing.
     const e = listFor(date, typeFor(date)).find(x => x.id === b.dataset.id);
     if (on && !isSimple(e.id)) { w.kg[i] ||= expected(w, 'kg', i, e.weight); w.rp[i] ||= expected(w, 'rp', i, isCount(e.reps) ? e.reps : ''); }
-    opened.delete(date + b.dataset.id); save(); },
-  reopen: b => { opened.add(date + b.dataset.id); },
+    // Finishing the last set moves on to the next card; anything else keeps this one open.
+    openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; save(); },
+  card: b => { const list = listFor(date, typeFor(date)); openId = current(list, getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
+  'no-pain': () => { editDay(date).knee = '0'; save(); },
   sub: b => { sub = b.dataset.id; },
   habit: b => { const d = editDay(date); d[b.dataset.id] = !d[b.dataset.id]; save(); },
-  person: b => { if (!leaveEdit()) return; who = b.dataset.id; localStorage.setItem('training-person', who); opened.clear(); },
+  person: b => { if (!leaveEdit()) return; who = b.dataset.id; localStorage.setItem('training-person', who); openId = undefined; },
   'person-delete': b => { const p = state.people[b.dataset.id]; if (!confirm(`Remove ${p.name}, including their whole history? This can’t be undone.`)) return; delete state.people[b.dataset.id]; save(); },
   share: async b => {
     const text = weekText(+b.dataset.id);
@@ -327,11 +361,25 @@ const actions = {
   },
 };
 
+// Pages are redrawn from scratch, so motion is added only to what just changed.
+function animate(act, b, was, face0) {
+  const app = document.getElementById('app');
+  if (['tab', 'person', 'sub', 'day', 'move', 'open'].includes(act)) app.querySelector(act === 'sub' ? '.stack, .bento, .solo' : '.sheet')?.classList.add('rise');
+  if (['day', 'move', 'tab', 'open'].includes(act)) app.querySelector('.daycard')?.classList.add('swing');
+  if (['set', 'habit', 'todo'].includes(act)) [...app.querySelectorAll(`[data-act="${act}"][aria-pressed=true]`)].find(x => x.dataset.id === b.dataset.id && x.dataset.i === b.dataset.i)?.classList.add('pop');
+  const f = app.querySelector('.daycard .face'); if (f && face0 && act === 'set' && f.getAttribute('class') !== face0) f.classList.add('pop');
+  const card = app.querySelector('.sheetcard.open');
+  if (card && card.dataset.card !== was && (act === 'card' || act === 'set')) {
+    card.classList.add('unfold');
+    card.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+}
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return;
   say('');
   const { act, id, i, date: dt, tab: tb } = b.dataset;
-  actions[act](b); render();
+  const was = document.querySelector('.sheetcard.open')?.dataset.card, face0 = document.querySelector('.daycard .face')?.getAttribute('class');
+  actions[act](b); render(); animate(act, b, was, face0);
   // Rendering replaces the buttons, so put keyboard focus back where it was.
   const again = [...document.querySelectorAll(`[data-act="${act}"]`)].find(x => x.dataset.id === id && x.dataset.i === i && x.dataset.date === dt && x.dataset.tab === tb);
   again?.focus({ preventScroll: true });
@@ -350,8 +398,9 @@ document.addEventListener('input', ev => {
   else if (day) {
     const n = el.type === 'number' && el.value !== '' ? String(Math.min(day === 'knee' ? 10 : 200000, Math.max(0, Math.round(+el.value)))) : el.value;
     editDay(date)[day] = el.type === 'checkbox' ? el.checked : n; save();
-    if (day === 'steps') document.getElementById('step-note').textContent = stepNote(n);
-    if (day === 'type') render();
+    if (day === 'steps') { document.getElementById('step-note').textContent = stepNote(n); document.getElementById('step-bar').innerHTML = bar(n / state.program.stepGoal); }
+    if (day === 'knee') { document.getElementById('knee-face').innerHTML = face(kneeFace(n)); document.getElementById('knee-text').textContent = kneeText(n); el.setAttribute('aria-valuetext', kneeText(n)); }
+    if (day === 'type') { openId = undefined; render(); }
   } else if (edit === 'notes') editing.notes = el.value.split('\n');
   else if (edit === 'schedule') editing.schedule[i] = el.value;
   else if (edit === 'gym' || edit === 'home') {
