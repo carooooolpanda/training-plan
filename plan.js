@@ -77,13 +77,14 @@ function putPlan(week, plan) {
 }
 
 // A new plan can arrive while you train. If it drops something you are logging, that day keeps the plan you were following.
-const keepPlan = (p, s, plan) => { const now = p.plans[weekOf(s)]; if (now && plan) now.old = [{ dates: [s], plan: bare(clone(plan)) }, ...(now.old || [])]; return !!now; };
+const keepPlan = (p, s, plan) => { const now = p.plans[weekOf(s)]; if (!now || !plan || same(now.old?.find(o => o.dates.includes(s))?.plan || bare(now), bare(plan))) return false; now.old = [{ dates: [s], plan: bare(clone(plan)) }, ...(now.old || [])]; return true; };
 function lookIn(data, id, look) { const was = [state, who]; state = data; who = id; try { return look(); } finally { [state, who] = was; } }
 function keepStarted(merged, mine, before) {
   for (const id of Object.keys(mine.people)) if (merged.people[id]) for (const [s, d] of Object.entries(mine.people[id].days)) {
     if (same(d.work, before?.people?.[id]?.days?.[s]?.work)) continue; // the other side already knew about these
     const [list, plan] = lookIn(mine, id, () => [listFor(s), planAt(s)]), now = lookIn(merged, id, () => listFor(s)).map(e => e.id);
-    if (list.some(e => d.work[e.id] && touched(d.work[e.id]) && !now.includes(e.id))) keepPlan(merged.people[id], s, plan);
+    const work = merged.people[id].days[s]?.work || {}; // what is still logged once both sides are together
+    if (list.some(e => work[e.id] && touched(work[e.id]) && !now.includes(e.id))) keepPlan(merged.people[id], s, plan);
   }
 }
 
