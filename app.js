@@ -125,7 +125,9 @@ function listFor(s, type) {
   const p = me().plans[weekOf(s)];
   if (!p || (type !== 'Gym' && type !== 'Home')) return [];
   const extra = (id, name, note) => note ? [{ id, name, note, weight: '', reps: '', sets: 1 }] : [];
-  return type === 'Home' ? p.home : [...extra('warmup', 'Warm up', p.warmup), ...p.gym, ...extra('cooldown', 'Cool down', p.cooldown)];
+  // Something added from the “try” card starts on the day it was added, so earlier workouts stay as they were.
+  const gym = p.gym.filter(e => !e.from || s >= e.from).map(e => isTry(e) ? { ...e, sets: 3 + (getDay(s).work[e.id]?.extra || 0) } : e);
+  return type === 'Home' ? p.home : [...extra('warmup', 'Warm up', p.warmup), ...gym, ...extra('cooldown', 'Cool down', p.cooldown)];
 }
 const isSimple = id => id === 'warmup' || id === 'cooldown';
 // Weight and reps are kept per set, keyed by set number: w.kg[0], w.rp[0]. An empty set follows the one before it, then the plan.
@@ -196,7 +198,11 @@ function weekStrip() {
 const arrow = p => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
 
 const tick = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const picture = (a, name) => a.photo ? `<img src="art/${a.photo}.svg" alt="Drawing of ${esc(name.toLowerCase())}" loading="lazy" width="864" height="648">` : '';
+// A photo you added yourself wins over the app's drawing. They are kept once per person, in pics.
+const picture = (a, name) => {
+  const mine = me().pics?.[a.id], alt = esc(name.toLowerCase());
+  return mine?.startsWith('data:image/jpeg;base64,') ? `<img class="mine" src="${esc(mine)}" alt="Photo of ${alt}" width="864" height="648">` : a.photo ? `<img src="art/${a.photo}.svg" alt="Drawing of ${alt}" loading="lazy" width="864" height="648">` : '';
+};
 const cap = s => s && s[0].toUpperCase() + s.slice(1);
 const facts = a => a.equipment || a.main.length ? `<div class="facts"><dl>${a.equipment ? `<dt>Equipment</dt><dd>${esc(a.equipment)}</dd>` : ''}${a.main.length ? `<dt>Main muscles</dt><dd>${esc(cap(a.main.join(', ')))}</dd>` : ''}${a.also.length ? `<dt>Also works</dt><dd>${esc(cap(a.also.join(', ')))}</dd>` : ''}</dl>${bodyMap(a)}</div>` : '';
 function setLog(e, w, a) {
@@ -217,13 +223,65 @@ let memoOpen = '';
 function memo(id) {
   const text = me().memos?.[id] || '', at = `data-id="${esc(id)}"`;
   if (memoOpen === id) return `<textarea class="memo" data-memo="${esc(id)}" rows="3" maxlength="500" aria-label="Note">${esc(text)}</textarea>`;
-  return text ? `<button class="memo" data-act="memo" ${at}>${esc(text)}</button>` : `<button class="memo add" data-act="memo" ${at}>+ Note</button>`;
+  return text ? `<button class="memo" data-act="memo" ${at}>${esc(text)}</button>` : `<button class="memo empty" data-act="memo" ${at}>+ Note</button>`;
+}
+// “Try something new” is logged like any exercise. Once it has a name and every set is ticked, it is kept as its own
+// exercise on that day and later gym days, and the card is empty again.
+const isTry = e => e.id === 'free-choice';
+let kept = ''; // the exercise just kept, which can still be undone
+// Tapping the picture adds or changes your own photo; the label sits on top of it.
+function photoBox(key, a, alt) {
+  const say = me().pics?.[key] ? 'Change photo' : 'Add a photo';
+  return `<label class="slot">${picture(a, alt)}<span class="photo-tag">${say}</span><input type="file" accept="image/*" data-pic="${esc(key)}" aria-label="${say}"></label>`;
+}
+function keepTried() {
+  const d = me().days[date], w = d?.work['free-choice'], e = listFor(date, typeFor(date)).find(isTry), name = w?.tried?.trim();
+  if (!e || !name || setsDone(w) < e.sets) return false;
+  const first = k => Object.values(w[k] || {}).find(Boolean) || '', id = newId();
+  const added = { id, name, sets: e.sets, reps: first('rp'), weight: first('kg'), note: '', from: date };
+  for (const [n, plan] of Object.entries(me().plans)) if (+n >= weekOf(date)) {
+    const at = plan.gym.findIndex(isTry);
+    plan.gym.splice(at < 0 ? plan.gym.length : at, 0, clone(added));
+  }
+  const { tried, extra, ...log } = w;
+  d.work[id] = { ...log, name, planWeight: added.weight, planReps: added.reps };
+  delete d.work['free-choice'];
+  for (const all of [me().pics, me().memos]) {
+    const from = all === me().pics ? `try-${date}` : 'free-choice';
+    if (all?.[from]) { all[id] = all[from]; delete all[from]; }
+  }
+  kept = openId = id;
+  return true;
+}
+// Taking it off the plan again. What was logged stays in History.
+function unkeep(id) {
+  for (const plan of Object.values(me().plans)) plan.gym = plan.gym.filter(e => e.id !== id);
+  kept = ''; openId = undefined;
+}
+function tryBody(e, w, a) {
+  const key = `try-${date}`, mine = me().pics?.[key];
+  return `${mine ? photoBox(key, { id: key }, w.tried || 'your exercise') : `<label class="slot"><span class="photo-empty">+ Photo</span><input type="file" accept="image/*" data-pic="${esc(key)}" aria-label="Add a photo"></label>`}
+    <label>What is it?<input data-try value="${esc(w.tried)}" maxlength="60" placeholder="Type a name" autocomplete="off"></label>
+    ${setLog(e, w, a)}${e.sets < 10 ? '<button class="quiet" data-act="set-add">+ Add a set</button>' : ''}
+    ${setsDone(w) >= e.sets && !w.tried?.trim() ? '<p role="status">Give it a name to keep it.</p>' : ''}`;
+}
+const keptNote = id => kept === id ? `<p class="kept" role="status">Saved for next gym day <button class="quiet" data-act="unkeep" data-id="${esc(id)}">Undo</button></p>` : '';
+// Photos are shrunk before saving, because they sync along with the rest of your data.
+async function addPhoto(id, file) {
+  const person = who;
+  try {
+    const img = await createImageBitmap(file), k = Math.min(1, 640 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    (state.people[person].pics ||= {})[id] = c.toDataURL('image/jpeg', .75);
+    save(); render();
+  } catch (e) { say('That photo couldn’t be used. Try another one.'); }
 }
 function exerciseCard(e, d, open) {
   const w = d.work[e.id] || {}, a = about(e), n = Math.min(setsDone(w), e.sets), done = n >= e.sets, id = esc(e.id);
   const spec = isSimple(e.id) ? e.note.split('. ')[0] : done ? workLine(w) : target(e);
-  return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${id}"><button class="cardhead" data-act="card" data-id="${id}" aria-expanded="${open}"><span><b>${esc(e.name)}</b><small>${esc(spec)}</small></span>${ring(n, e.sets)}</button>
-    ${open ? `<div class="cardbody">${picture(a, e.name)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : e.note ? `<p>${esc(e.note)}</p>` : ''}
+  return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${id}"><button class="cardhead" data-act="card" data-id="${id}" aria-expanded="${open}"><span><b>${esc(isTry(e) ? w.tried || 'Try something new' : e.name)}</b><small>${esc(spec)}</small></span>${ring(n, e.sets)}</button>
+    ${open ? isTry(e) ? `<div class="cardbody">${tryBody(e, w, a)}${memo(e.id)}</div>` : `<div class="cardbody">${keptNote(e.id)}${e.from ? photoBox(e.id, a, e.name) : picture(a, e.name)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : e.note ? `<p>${esc(e.note)}</p>` : ''}
     ${facts(a)}
     ${isSimple(e.id) ? `<button class="big" data-act="set" data-id="${id}" data-i="0" aria-pressed="${done}">${tick}${done ? 'Done' : 'Mark done'}</button>` : setLog(e, w, a) + memo(e.id)}</div>` : ''}</li>`;
 }
@@ -337,7 +395,7 @@ function checklist(s) {
   return `<div class="rows">${[...list, ...gone].map(e => {
     const w = d.work[e.id] || {}, a = about(e), n = Math.max(e.sets, w.sets?.length || 0), key = `${s} ${e.id}`, hold = isHold(e.name), kg = !hold && usesWeight(e, a);
     const goal = { weight: w.planWeight ?? e.weight, reps: w.planReps ?? e.reps };
-    return `<details data-key="${esc(key)}" ${openRows.has(key) ? 'open' : ''}><summary><span class="thumb">${picture(a, e.name)}</span><span class="nm"><b>${esc(e.name)}</b><small>${esc(isSimple(e.id) ? e.note.split('. ')[0] : [goal.weight && `${goal.weight} kg`, amount(e.name, goal.reps)].filter(Boolean).join(' × '))}</small></span>
+    return `<details data-key="${esc(key)}" ${openRows.has(key) ? 'open' : ''}><summary><span class="thumb">${picture(a, e.name)}</span><span class="nm"><b>${esc(w.tried || e.name)}</b><small>${esc(isSimple(e.id) ? e.note.split('. ')[0] : [goal.weight && `${goal.weight} kg`, amount(e.name, goal.reps)].filter(Boolean).join(' × '))}</small></span>
       <span class="dots" role="img" aria-label="${setsDone(w)} of ${n} done">${Array.from({ length: n }, (_, i) => `<i class="${w.sets?.[i] ? 'on' : ''}">${w.sets?.[i] ? tick : n > 1 ? i + 1 : ''}</i>`).join('')}</span></summary>
       <div class="more">${facts(a)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : `<table class="log read"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : hold ? '<th>Angle °</th>' : ''}<th>${isTimed(e.name) ? 'Seconds' : 'Reps'}</th><th>Done</th></tr></thead><tbody>${Array.from({ length: n }, (_, i) => (hasRight(w) ? sidesOf(e.name) : [['kg', 'rp', '']]).map(([k, r, side]) =>
         `<tr><td>${i + 1}${side && ` ${side[0].toUpperCase()}`}</td>${kg || hold ? `<td>${esc(typed(w, hold ? 'ang' : k, i) || '–')}</td>` : ''}<td>${esc(typed(w, r, i) || (w.sets?.[i] && w.planReps && !isCount(w.planReps) ? w.planReps : '–'))}</td><td>${w.sets?.[i] ? tick + '<span class="sr">Yes</span>' : 'No'}</td></tr>`).join('')).join('')}</tbody></table>`}</div></details>`; }).join('')}</div>`;
@@ -409,6 +467,7 @@ function autoTick(el) {
   w.sets[i] = on;
   if (on) { sides.forEach((x, n) => { if (x.key) (w[x.key] ||= {})[i] = values[n]; }); autoTicked = { key: `${date} ${id} ${i}`, at: Date.now() }; }
   if (setsDone(w) < e.sets) openId = id; else openId = undefined;
+  if (isTry(e)) { openId = id; if (keepTried()) { save(); stale = true; return; } }
   save();
   // Update in place so the next field keeps its focus; the page redraws once typing is finished.
   const card = el.closest('[data-card]');
@@ -433,8 +492,10 @@ const actions = {
     const e = listFor(date, typeFor(date)).find(x => x.id === b.dataset.id);
     if (on && !isSimple(e.id)) { for (const [k, r] of sidesOf(e.name)) { (w[k] ||= {})[i] ||= expected(w, k, i, planned(e, k)); (w[r] ||= {})[i] ||= expected(w, r, i, planned(e, 'rp')); } if (isHold(e.name)) (w.ang ||= {})[i] ||= expected(w, 'ang', i, planned(e, 'ang')); }
     // Finishing the last set moves on to the next card; anything else keeps this one open.
-    openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; save(); },
+    openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; if (isTry(e)) { openId = e.id; keepTried(); } save(); },
   card: b => { const list = resultsOn(date) ? resultCards(date) : listFor(date, typeFor(date)); openId = current(list, getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
+  'set-add': () => { const w = workEntry('free-choice'); w.extra = (w.extra || 0) + 1; openId = 'free-choice'; save(); },
+  unkeep: b => { unkeep(b.dataset.id); save(); },
   memo: b => { memoOpen = b.dataset.id; },
   mood: b => { const d = editDay(date); d.mood = d.mood === b.dataset.id ? '' : b.dataset.id; save(); }, // tap again to clear
   sub: b => { sub = b.dataset.id; },
@@ -499,7 +560,9 @@ document.addEventListener('click', ev => {
 
 document.addEventListener('input', ev => {
   const el = ev.target, { work, day, edit, id, i, k, memo } = el.dataset;
-  if (memo) {
+  if (el.dataset.pic) return;
+  else if ('try' in el.dataset) { const w = workEntry('free-choice'); w.tried = el.value; w.name = el.value.trim() || w.name; save(); }
+  else if (memo) {
     const all = me().memos ||= {};
     if (el.value.trim()) all[memo] = el.value.trim(); else delete all[memo];
     save();
@@ -527,6 +590,10 @@ document.addEventListener('input', ev => {
 
 document.addEventListener('change', async ev => {
   if (ev.target.dataset.work) autoTick(ev.target);
+  // Naming it last is the other way to finish. The page redraws once focus has left the field.
+  if ('try' in ev.target.dataset && keepTried()) { save(); stale = true; }
+  const forId = ev.target.dataset.pic;
+  if (forId && ev.target.files[0]) addPhoto(forId, ev.target.files[0]);
   if (ev.target.id === 'week') { if (leaveEdit()) week = +ev.target.value; render(); }
   if (ev.target.id === 'import' && ev.target.files[0]) {
     let s; try { s = JSON.parse(await ev.target.files[0].text()); } catch (e) { /* reported below */ }

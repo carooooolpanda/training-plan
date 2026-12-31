@@ -25,7 +25,7 @@ const MUSCLES = ['chest', 'shoulders', 'triceps', 'biceps', 'upper back', 'lats'
 function about(e) {
   const hit = LIBRARY.find(x => x[0].test(e.name)) || (/^(warm|cool)/i.test(e.name) && LIBRARY.find(x => x[0].test(e.note)));
   const own = (e.muscles || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-  return { photo: hit?.[1] || '', equipment: e.equipment || hit?.[2] || '', main: own.length ? own : hit?.[3] || [], also: own.length ? [] : hit?.[4] || [] };
+  return { id: e.id, photo: hit?.[1] || '', equipment: e.equipment || hit?.[2] || '', main: own.length ? own : hit?.[3] || [], also: own.length ? [] : hit?.[4] || [] };
 }
 
 const pair = (x, y, rx, ry, mid) => [[x, y, rx, ry], [2 * mid - x, y, rx, ry]];
