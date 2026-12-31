@@ -120,3 +120,5 @@ a.button { display: inline-flex; align-items: center; min-height: 48px; padding:
 .people + .actions { margin-bottom: 12px; } .group .actions { flex-wrap: nowrap; } .group .actions > * { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; text-align: center; } .profile { flex-wrap: wrap; } .profile > div { flex: 1 0 auto; max-width: 100%; }
 .group .actions > * { display: flex; align-items: center; justify-content: center; line-height: 1.25; }
 @media (max-width: 360px) { .profile h1 { font-size: var(--fs-165); } .people b { font-size: var(--fs-115); } .people button { gap: 8px; padding-left: 12px; padding-right: 12px; } .people .avatar { width: 44px; height: 44px; } }
+/* A very long word wraps instead of stretching the page. */
+main { min-width: 0; overflow-wrap: anywhere; }
