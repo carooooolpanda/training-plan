@@ -131,7 +131,7 @@ const isSimple = id => id === 'warmup' || id === 'cooldown';
 // Weight and reps are kept per set, keyed by set number: w.kg[0], w.rp[0]. An empty set follows the one before it, then the plan.
 const typed = (w, k, i) => w?.[k]?.[i] ?? '';
 function expected(w, k, i, plan) { for (let n = i - 1; n >= 0; n--) if (typed(w, k, n)) return typed(w, k, n); return plan || ''; }
-const touched = w => setsDone(w) > 0 || [w.kg, w.rp, w.ang].some(o => Object.values(o || {}).some(Boolean));
+const touched = w => setsDone(w) > 0 || [w.kg, w.rp, w.ang, w.kgR, w.rpR].some(o => Object.values(o || {}).some(Boolean));
 const usesWeight = (e, a) => !!e.weight || !/^(no equipment|a wall|.*\bmat)$/i.test(a.equipment);
 const isCount = s => /^\d/.test(s || '');
 // Holds are logged in seconds (kept in w.rp) instead of reps. Wall sits also log the knee angle (w.ang).
@@ -143,8 +143,12 @@ function lastAngle(id) {
   for (const s of Object.keys(me().days).filter(s => s < date).sort().reverse()) { const v = Object.values(me().days[s].work[id]?.ang || {}).filter(Boolean).pop(); if (v) return v; }
   return '';
 }
-const planned = (e, k) => k === 'kg' ? e.weight : k === 'ang' ? lastAngle(e.id) : isCount(e.reps) ? e.reps : '';
-const hintFor = (e, k) => k === 'kg' ? '–' : k === 'ang' ? 'e.g. 45' : isTimed(e.name) ? 'How long?' : 'How many?';
+// One leg at a time: the left is kept in w.kg and w.rp, the right in w.kgR and w.rpR. A plan weight of "19/23" is left, then right.
+const isSided = name => /kick ?backs?/i.test(name || '');
+const sidesOf = name => isSided(name) ? [['kg', 'rp', 'left '], ['kgR', 'rpR', 'right ']] : [['kg', 'rp', '']];
+const sideWeight = (e, n) => { const all = String(e.weight || '').split('/'); return isSided(e.name) ? (all[n] ?? all[0]).trim() : e.weight; };
+const planned = (e, k) => k === 'kg' ? sideWeight(e, 0) : k === 'kgR' ? sideWeight(e, 1) : k === 'ang' ? lastAngle(e.id) : isCount(e.reps) ? e.reps : '';
+const hintFor = (e, k) => k === 'kg' || k === 'kgR' ? '–' : k === 'ang' ? 'e.g. 45' : isTimed(e.name) ? 'How long?' : 'How many?';
 const setsDone = w => (w?.sets || []).filter(Boolean).length;
 const target = e => [e.weight && `${e.weight} kg`, amount(e.name, e.reps), `${e.sets} ${e.sets == 1 ? 'set' : 'sets'}`].filter(Boolean).join(' · ');
 // An assessment day shows the trainer's results for that date instead of sets to tick.
@@ -197,7 +201,10 @@ const cap = s => s && s[0].toUpperCase() + s.slice(1);
 const facts = a => a.equipment || a.main.length ? `<div class="facts"><dl>${a.equipment ? `<dt>Equipment</dt><dd>${esc(a.equipment)}</dd>` : ''}${a.main.length ? `<dt>Main muscles</dt><dd>${esc(cap(a.main.join(', ')))}</dd>` : ''}${a.also.length ? `<dt>Also works</dt><dd>${esc(cap(a.also.join(', ')))}</dd>` : ''}</dl>${bodyMap(a)}</div>` : '';
 function setLog(e, w, a) {
   const id = esc(e.id), hold = isHold(e.name), kg = !hold && usesWeight(e, a);
-  const field = (k, i, label) => `<input data-work="${k}" data-id="${id}" data-i="${i}" value="${esc(typed(w, k, i))}" placeholder="${esc(expected(w, k, i, planned(e, k)) || hintFor(e, k))}" aria-label="Set ${i + 1} ${label}" ${k !== 'kg' ? 'inputmode="numeric"' : ''}>`;
+  const field = (k, i, label) => `<input data-work="${k}" data-id="${id}" data-i="${i}" value="${esc(typed(w, k, i))}" placeholder="${esc(expected(w, k, i, planned(e, k)) || hintFor(e, k))}" aria-label="Set ${i + 1} ${label}" ${k.startsWith('kg') ? '' : 'inputmode="numeric"'}>`;
+  const done = i => `<button data-act="set" data-id="${id}" data-i="${i}" aria-pressed="${!!w.sets?.[i]}" aria-label="${esc(e.name)} set ${i + 1} done">${tick}</button>`;
+  if (isSided(e.name)) return `<table class="log sides"><thead><tr><th>Set</th><th></th>${kg ? '<th>kg</th>' : ''}<th>Reps</th><th>Done</th></tr></thead>${Array.from({ length: e.sets }, (_, i) => `<tbody>${sidesOf(e.name).map(([k, r, side], n) =>
+    `<tr>${n ? '' : `<td class="no" rowspan="2">${i + 1}</td>`}<th scope="row" title="${side.trim()}">${side[0].toUpperCase()}</th>${kg ? `<td>${field(k, i, `${side}weight in kg`)}</td>` : ''}<td>${field(r, i, `${side}reps`)}</td>${n ? '' : `<td class="tickcell" rowspan="2">${done(i)}</td>`}</tr>`).join('')}</tbody>`).join('')}</table>`;
   return `<table class="log ${kg || hold ? '' : 'nokg'}"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : hold ? '<th>Angle °</th>' : ''}<th>${isTimed(e.name) ? 'Seconds' : 'Reps'}</th><th>Done</th></tr></thead><tbody>${Array.from({ length: e.sets }, (_, i) =>
     `<tr><td>${i + 1}</td>${kg ? `<td>${field('kg', i, 'weight in kg')}</td>` : hold ? `<td>${field('ang', i, 'knee angle in degrees')}</td>` : ''}<td>${field('rp', i, isTimed(e.name) ? 'seconds' : 'reps')}</td>
       <td><button data-act="set" data-id="${id}" data-i="${i}" aria-pressed="${!!w.sets?.[i]}" aria-label="${esc(e.name)} set ${i + 1} done">${tick}</button></td></tr>`).join('')}</tbody></table>${hold ? '<p class="muted">90° is thighs level with the floor. A smaller number means sitting higher up the wall.</p>' : ''}`;
@@ -295,7 +302,8 @@ const planView = plan => `<ol class="sched plain">${DAYS.map((n, i) => `<li clas
 const hasEntry = d => moodOf(d) || d.steps || d.water || d.protein || d.sessionDone || d.after || d.next
   || Object.values(d.work).some(touched);
 const dayEntries = () => Object.keys(me().days).filter(s => hasEntry(me().days[s])).sort().reverse();
-const setLine = (w, i) => { const kg = typed(w, 'kg', i), rp = typed(w, 'rp', i), ang = typed(w, 'ang', i); return [kg && `${kg} kg`, ang && `${ang}°`, rp ? `${rp} ${isTimed(w.name) ? 'sec' : 'reps'}` : (w.planReps && !isCount(w.planReps) ? w.planReps.toLowerCase() : '')].filter(Boolean).join(' × '); };
+const hasRight = w => [w.kgR, w.rpR].some(o => Object.values(o || {}).some(Boolean));
+const setLine = (w, i, side) => { if (!side && hasRight(w)) return `L ${setLine(w, i, 'left') || '–'} / R ${setLine(w, i, 'right') || '–'}`; const kg = typed(w, side === 'right' ? 'kgR' : 'kg', i), rp = typed(w, side === 'right' ? 'rpR' : 'rp', i), ang = typed(w, 'ang', i); return [kg && `${kg} kg`, ang && `${ang}°`, rp ? `${rp} ${isTimed(w.name) ? 'sec' : 'reps'}` : (w.planReps && !isCount(w.planReps) ? w.planReps.toLowerCase() : '')].filter(Boolean).join(' × '); };
 function workLine(w) {
   const on = (w.sets || []).map((x, i) => x ? i : -1).filter(i => i >= 0), lines = on.map(i => setLine(w, i));
   const count = `${on.length} ${on.length === 1 ? 'set' : 'sets'}`;
@@ -331,8 +339,8 @@ function checklist(s) {
     const goal = { weight: w.planWeight ?? e.weight, reps: w.planReps ?? e.reps };
     return `<details data-key="${esc(key)}" ${openRows.has(key) ? 'open' : ''}><summary><span class="thumb">${picture(a, e.name)}</span><span class="nm"><b>${esc(e.name)}</b><small>${esc(isSimple(e.id) ? e.note.split('. ')[0] : [goal.weight && `${goal.weight} kg`, amount(e.name, goal.reps)].filter(Boolean).join(' × '))}</small></span>
       <span class="dots" role="img" aria-label="${setsDone(w)} of ${n} done">${Array.from({ length: n }, (_, i) => `<i class="${w.sets?.[i] ? 'on' : ''}">${w.sets?.[i] ? tick : n > 1 ? i + 1 : ''}</i>`).join('')}</span></summary>
-      <div class="more">${facts(a)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : `<table class="log read"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : hold ? '<th>Angle °</th>' : ''}<th>${isTimed(e.name) ? 'Seconds' : 'Reps'}</th><th>Done</th></tr></thead><tbody>${Array.from({ length: n }, (_, i) =>
-        `<tr><td>${i + 1}</td>${kg || hold ? `<td>${esc(typed(w, hold ? 'ang' : 'kg', i) || '–')}</td>` : ''}<td>${esc(typed(w, 'rp', i) || (w.sets?.[i] && w.planReps && !isCount(w.planReps) ? w.planReps : '–'))}</td><td>${w.sets?.[i] ? tick + '<span class="sr">Yes</span>' : 'No'}</td></tr>`).join('')}</tbody></table>`}</div></details>`; }).join('')}</div>`;
+      <div class="more">${facts(a)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : `<table class="log read"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : hold ? '<th>Angle °</th>' : ''}<th>${isTimed(e.name) ? 'Seconds' : 'Reps'}</th><th>Done</th></tr></thead><tbody>${Array.from({ length: n }, (_, i) => (hasRight(w) ? sidesOf(e.name) : [['kg', 'rp', '']]).map(([k, r, side]) =>
+        `<tr><td>${i + 1}${side && ` ${side[0].toUpperCase()}`}</td>${kg || hold ? `<td>${esc(typed(w, hold ? 'ang' : k, i) || '–')}</td>` : ''}<td>${esc(typed(w, r, i) || (w.sets?.[i] && w.planReps && !isCount(w.planReps) ? w.planReps : '–'))}</td><td>${w.sets?.[i] ? tick + '<span class="sr">Yes</span>' : 'No'}</td></tr>`).join('')).join('')}</tbody></table>`}</div></details>`; }).join('')}</div>`;
 }
 // The whole program at a glance: a column per week, a square per day.
 function programMap() {
@@ -392,16 +400,19 @@ function autoTick(el) {
   const { id, work } = el.dataset, i = +el.dataset.i, e = listFor(date, typeFor(date)).find(x => x.id === id);
   if (!e) return;
   const also = isHold(e.name) ? 'ang' : usesWeight(e, about(e)) ? 'kg' : '';
-  const w = workEntry(id), value = also && (typed(w, also, i) || expected(w, also, i, planned(e, also))), on = !!((value || !also) && typed(w, 'rp', i));
-  if (on === !!w.sets[i] || (!on && work !== 'rp')) return;
+  // A one-leg-at-a-time set needs both legs before it ticks.
+  const w = workEntry(id), sides = sidesOf(e.name).map(([k, r]) => ({ key: also === 'kg' ? k : also, reps: r }));
+  const values = sides.map(x => x.key && (typed(w, x.key, i) || expected(w, x.key, i, planned(e, x.key))));
+  const on = sides.every((x, n) => (values[n] || !x.key) && typed(w, x.reps, i));
+  if (on === !!w.sets[i] || (!on && !work.startsWith('rp'))) return;
   for (let n = 0; n < i; n++) w.sets[n] ??= false;
   w.sets[i] = on;
-  if (on) { if (also) (w[also] ||= {})[i] = value; autoTicked = { key: `${date} ${id} ${i}`, at: Date.now() }; }
+  if (on) { sides.forEach((x, n) => { if (x.key) (w[x.key] ||= {})[i] = values[n]; }); autoTicked = { key: `${date} ${id} ${i}`, at: Date.now() }; }
   if (setsDone(w) < e.sets) openId = id; else openId = undefined;
   save();
   // Update in place so the next field keeps its focus; the page redraws once typing is finished.
   const card = el.closest('[data-card]');
-  if (on && also) card.querySelector(`[data-work="${also}"][data-i="${i}"]`).value = value;
+  if (on && also) sides.forEach((x, n) => { card.querySelector(`[data-work="${x.key}"][data-i="${i}"]`).value = values[n]; });
   card.querySelector(`[data-act="set"][data-i="${i}"]`).setAttribute('aria-pressed', on);
   card.querySelector('.ring').outerHTML = ring(Math.min(setsDone(w), e.sets), e.sets);
   stale = true;
@@ -420,7 +431,7 @@ const actions = {
     w.sets[i] = on;
     // Ticking an untouched set records the numbers it was showing.
     const e = listFor(date, typeFor(date)).find(x => x.id === b.dataset.id);
-    if (on && !isSimple(e.id)) { w.kg[i] ||= expected(w, 'kg', i, e.weight); w.rp[i] ||= expected(w, 'rp', i, planned(e, 'rp')); if (isHold(e.name)) (w.ang ||= {})[i] ||= expected(w, 'ang', i, planned(e, 'ang')); }
+    if (on && !isSimple(e.id)) { for (const [k, r] of sidesOf(e.name)) { (w[k] ||= {})[i] ||= expected(w, k, i, planned(e, k)); (w[r] ||= {})[i] ||= expected(w, r, i, planned(e, 'rp')); } if (isHold(e.name)) (w.ang ||= {})[i] ||= expected(w, 'ang', i, planned(e, 'ang')); }
     // Finishing the last set moves on to the next card; anything else keeps this one open.
     openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; save(); },
   card: b => { const list = resultsOn(date) ? resultCards(date) : listFor(date, typeFor(date)); openId = current(list, getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
