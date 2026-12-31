@@ -9,7 +9,7 @@
 const KINDS = { Gym: ['G', 'lilac', 'gym'], Home: ['H', 'lime', 'home'], Activity: ['A', 'peach', 'activity'], Rest: ['R', 'sky', 'rest'], Assessment: ['T', 'lemon', 'assessment'] };
 const CARDIO = { Rower: ['minutes', 'level'], Treadmill: ['minutes', 'speed', 'incline'], Bike: ['minutes', 'level'], Stretch: ['minutes'], Other: ['minutes'] };
 const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? null : n; };
-const slug = s => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+const slug = s => { const id = s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); return id in {} ? '' : id; };
 const blankPlan = () => ({ schedule: Array(7).fill('Rest'), warmup: '', cooldown: '', gym: [], home: [], notes: [], acts: [], also: [] });
 
 // Everything on one day, in order. The old “Pilates” day counts as an activity.

@@ -155,7 +155,7 @@ function toPlan(f, before) {
   const asks = {}, doc = {}, plan = blankPlan();
   plan.gym = f.gym.map(exercise); used.clear(); plan.home = f.home.map(exercise);
   plan.notes = [...(f.gymNote ? [cap(f.gymNote) + '.'] : []), ...f.notes.map(cap)];
-  for (const [k, c, raw] of [['warmup', f.warmup, f.warmDoc], ['cooldown', f.cooldown, f.coolDoc]]) if (c) { setCardio(plan, k, toCardio(c)); doc[k] = raw; if (c.type === 'Other' || !c.minutes) asks[k] = 'Check this'; }
+  for (const [k, c, raw] of [['warmup', f.warmup, f.warmDoc], ['cooldown', f.cooldown, f.coolDoc]]) if (c) { setCardio(plan, k, { ...toCardio(c), ...(readCardio(raw)?.words && { words: raw.trim().slice(0, 500) }) }); doc[k] = raw; if (c.type === 'Other' || !c.minutes) asks[k] = 'Check this'; }
   f.days.slice(0, 7).forEach((d, i) => setParts(plan, i, d.split(' + ').slice(0, 2).map(t => {
     if (!t.startsWith('Activity: ')) return { type: t };
     const name = cap(t.slice(10)), vague = /^pilates?$/i.test(name), id = newId(); if (vague) asks[id] = 'Which pilates?';
