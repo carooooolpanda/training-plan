@@ -6,7 +6,7 @@ const SCOPES = [['workouts', 'Workouts', 'Plan, weights, reps, times', 'M4 12h2M
 const LEVELS = [['workouts', 'Workouts', 'Plan, weights, reps, times', ['workouts']], ['habits', 'Workouts + habits', 'Also steps, water, protein', ['workouts', 'habits']],
   ['all', 'Everything', 'Also mood, notes, assessments', SCOPES.map(s => s[0])]];
 const INVITE = 'training-invite', MYCODE = 'training-my-code', KNOWN = 'training-known', FACES = ['hue1', 'hue2', 'hue3', 'hue4', 'hue5'];
-let myShares = [], sharedWithMe = [], viewing = null, sharesAt = 0;
+let myShares = [], sharedWithMe = [], viewing = null, sharesAt = 0, confirmed = [], edits = 0, unsent = [];
 let circleView = null, joining = null, connected = null, drafts = {}, customFor = '', watching = 0;
 
 const sharer = () => sharedWithMe.find(s => s.owner === viewing);
@@ -14,14 +14,26 @@ const sharer = () => sharedWithMe.find(s => s.owner === viewing);
 function refresh() { if (document.activeElement?.matches('main input, main textarea, main select')) stale = true; else render(); }
 async function loadShares(force) {
   if (!session() || !state || waiting || (!force && Date.now() - sharesAt < 15000)) return;
-  sharesAt = Date.now(); const user = session().user;
+  sharesAt = Date.now(); const user = session().user, at = edits;
   try {
-    const [mine, theirs] = await Promise.all([api('shares?select=viewer_email,name,role,scopes,person&order=created_at'), rpc('shared_with_me')]);
-    if (session()?.user !== user || waiting) return;
-    const ok = theirs.filter(s => validPerson(s.person) && isObj(s.program)), changed = !same(mine, myShares) || !same(ok, sharedWithMe);
-    myShares = mine; sharedWithMe = ok; if (readJson(KNOWN)?.user !== user) setKnown(mine.map(m => m.viewer_email)); showNew(); if (viewing && !sharer()) viewing = null;
+    const [own, others] = await Promise.allSettled([api('shares?select=viewer_email,name,role,scopes,person&order=created_at'), rpc('shared_with_me')]);
+    if (own.status !== 'fulfilled') throw own.reason;
+    const mine = own.value;
+    if (session()?.user !== user || waiting || edits !== at) return;
+    const ok = others.status === 'fulfilled' ? others.value.flatMap(usable) : sharedWithMe, changed = !same(mine, myShares) || !same(ok, sharedWithMe);
+    confirmed = clone(mine); myShares = mine; sharedWithMe = ok; if (readJson(KNOWN)?.user !== user) setKnown(mine.map(m => m.viewer_email)); showNew(); if (viewing && !sharer()) viewing = null;
     if (changed && (tab === 'history' || tab === 'circle') && !editing) refresh();
+    return true;
   } catch (e) { sharesAt = 0; /* offline: keep what we have */ }
+}
+// Someone else’s name and numbers are cut to what this app could have made, so they can’t break the page.
+// A record that still can’t be read leaves out that one person only.
+function usable(s) { try { return validPerson(s.person) && validProgram(s.program) ? [tidy(s)] : []; } catch (e) { return []; } }
+function tidy(s) {
+  s.person.name = String(s.person.name).slice(0, 40);
+  for (const plan of Object.values(s.person.plans)) for (const list of [plan.gym, plan.home]) for (const e of list.filter(isObj)) e.sets = Math.min(10, Math.max(1, parseInt(e.sets) || 1));
+  for (const day of Object.values(s.person.days)) for (const w of Object.values(day.work).filter(isObj)) { if (w.extra) w.extra = Math.min(9, +w.extra || 0); if (w.sets) w.sets = Array.isArray(w.sets) ? w.sets.slice(0, 10) : []; }
+  return s;
 }
 // People who joined but whose sharing hasn't been chosen yet. A new person sees workouts only until then.
 // This device remembers who has been dealt with, so the question waits here if they join while the app is closed.
@@ -88,7 +100,7 @@ function circlePage() {
   if (one) return personPage(one);
   const pal = (id, n, hue, part, name, note) => `<li><button data-act="${id ? 'circle-person' : 'tab'}" ${id ? `data-id="${esc(id)}"` : 'data-tab="training"'}><span class="halo"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="38"/>${part ? `<circle class="v" cx="42" cy="42" r="38" pathLength="100" stroke-dasharray="${part * 100} 100" transform="rotate(-90 42 42)"/>` : ''}</svg>${buddy(n, hue)}</span><b>${esc(name)}</b><small>${esc(note)}</small></button></li>`;
   const label = t => t.type ? (t.type === 'Rest' ? 'Rest day' : t.part === 1 ? 'Done!' : cap(dayName(t.type))) : 'No plan yet', mine = todayDone();
-  const pals = everyone.map(p => { const t = has(p, 'workouts') ? as(p.inc, todayDone) : null; return pal(p.email, t?.part === 1 ? 5 : 4, p.hue, t?.part || 0, p.name, t ? label(t) : p.role === 'Trainer' ? 'Trainer' : p.inc ? 'Sharing' : 'Can see you'); });
+  const pals = everyone.map(p => { const t = has(p, 'workouts') ? as(p.inc, todayDone) : null; return pal(p.email, t?.part === 1 ? 5 : 4, p.hue, t?.part || 0, p.name, t ? label(t) : p.role === 'Trainer' ? 'Trainer' : p.inc ? 'Sharing' : p.out.scopes.length ? 'Can see you' : 'Nothing shared'); });
   const team = [weekDone(), ...everyone.filter(p => has(p, 'workouts') && p.inc.role === 'partner').map(p => as(p.inc, weekDone)).filter(Boolean)];
   const all = team.reduce((n, t) => n + t.all, 0), done = team.reduce((n, t) => n + t.done, 0), left = all - done;
   const goal = all ? `<div class="goal"><div class="dayhead"><h2>This week${team.length > 1 ? ', together' : ''}</h2><b>${done} of ${all}</b></div><div class="blocks" aria-hidden="true">${team.map((t, i) => `<i class="who${i % 4}"></i>`.repeat(t.done)).join('')}${'<i></i>'.repeat(left)}</div><p>${left ? `${left} ${left === 1 ? 'workout' : 'workouts'} to go. You’ve got this!` : 'Every workout done. Amazing week!'}</p></div>` : '';
@@ -112,8 +124,7 @@ function picker(key) {
 }
 function setScopes(key, scopes) {
   if (drafts[key]) { drafts[key] = scopes; return; }
-  myShares.find(m => m.viewer_email === key).scopes = scopes;
-  changeShare(() => api(shareAt(key), { method: 'PATCH', body: JSON.stringify({ scopes }) }), 'That change wasn’t saved. Please try again.');
+  changeShare(() => api(shareAt(key), { method: 'PATCH', body: JSON.stringify({ scopes }) }), 'That change wasn’t saved. Please try again.', edited(key, { scopes }));
 }
 function personPage(p) {
   const n = esc(p.name); if (!p.out) drafts[p.email] ||= ['workouts', 'habits'];
@@ -212,12 +223,21 @@ function joinPage() {
 
 // Changes are sent one at a time, in the order they were tapped; the list is re-read after the last one.
 let lastChange = Promise.resolve(), waiting = 0;
-function changeShare(run, fail) { waiting++; return lastChange = lastChange.then(() => sendChange(run, fail)); }
-async function sendChange(run, fail) {
-  try { await run(); } catch (e) { say(e instanceof TypeError ? 'You’re offline, so nothing was changed. Try again when you’re connected.' : fail); }
-  if (--waiting) return;
-  await loadShares(true); refresh();
+function changeShare(run, fail, apply = list => list) {
+  waiting++; edits++; unsent.push(apply); myShares = apply(myShares);
+  return lastChange = lastChange.then(() => sendChange(run, fail, apply));
 }
+async function sendChange(run, fail, apply) {
+  let sent = false;
+  try { await run(); sent = true; } catch (e) { say(e instanceof TypeError ? 'You’re offline, so nothing was changed. Try again when you’re connected.' : fail); }
+  if (sent) confirmed = apply(confirmed);
+  unsent.splice(unsent.indexOf(apply), 1);
+  myShares = unsent.reduce((list, change) => change(list), confirmed);
+  if (--waiting) return refresh();
+  refresh(); await loadShares(true); refresh();
+}
+const edited = (email, values) => list => list.map(m => m.viewer_email === email ? { ...m, ...values } : m);
+const without = email => list => list.filter(m => m.viewer_email !== email);
 const shareAt = email => 'shares?viewer_email=eq.' + encodeURIComponent(email);
 const shareActions = {
   view: b => { viewing = b.dataset.id || null; },
@@ -229,14 +249,14 @@ const shareActions = {
   // Only the role changes here; what they can see stays as it is.
   'person-role': b => {
     const email = b.dataset.id, role = b.dataset.i, m = myShares.find(x => x.viewer_email === email); if (m.role === role) return;
-    m.role = role; changeShare(() => api(shareAt(email), { method: 'PATCH', body: JSON.stringify({ role }) }), 'That change wasn’t saved. Please try again.');
+    changeShare(() => api(shareAt(email), { method: 'PATCH', body: JSON.stringify({ role }) }), 'That change wasn’t saved. Please try again.', edited(email, { role }));
   },
   // Ends sharing both ways, so they leave my circle and I leave theirs.
   'remove-person': b => {
     const p = circle().find(x => x.email === b.dataset.id);
     if (!confirm(`Remove ${p.name} from your circle? You’ll both stop seeing each other’s training.`)) return;
     closeCircle(); setKnown(known().filter(e => e !== p.email));
-    changeShare(async () => { await rpc('leave_circle', { other_email: p.email }); say(`${p.name} is no longer in your circle.`); }, `${p.name} wasn’t removed. Please try again.`);
+    changeShare(async () => { await rpc('leave_circle', { other_email: p.email }); say(`${p.name} is no longer in your circle.`); }, `${p.name} wasn’t removed. Please try again.`, without(p.email));
   },
   'share-back': b => {
     const p = circle().find(x => x.email === b.dataset.id), scopes = drafts[p.email]; closeCircle(); setKnown([...known(), p.email]);
@@ -249,12 +269,11 @@ const shareActions = {
   'choose-done': () => {
     const { choose: email, role } = circleView, scopes = scopesOf(email), m = myShares.find(x => x.viewer_email === email);
     closeCircle(); setKnown([...known(), email]);
-    if (role === 'client') myShares = myShares.filter(x => x !== m); else Object.assign(m, { role, scopes });
-    showNew();
     changeShare(async () => {
       try { await api(shareAt(email), role === 'client' ? { method: 'DELETE' } : { method: 'PATCH', body: JSON.stringify({ role, scopes }) }); }
       catch (e) { setKnown(known().filter(x => x !== email)); throw e; }
-    }, `Your choice for ${m.name} wasn’t saved. Please try again.`);
+    }, `Your choice for ${m.name} wasn’t saved. Please try again.`, role === 'client' ? without(email) : edited(email, { role, scopes }));
+    showNew();
   },
   // The link is ready before the tap, because phones only open their share menu straight after one.
   'send-link': async () => {
@@ -274,7 +293,8 @@ const shareActions = {
       if (j.role === 'trainer') celebrate(r.name); else chooseFor(r.email);
     } catch (e) {
       if (e instanceof TypeError) say('You’re offline. Connect to the internet and tap Let’s go again.');
-      else { localStorage.removeItem(INVITE); joining = null; say('That invite has expired or was already used. Ask for a new one.'); }
+      else if (e.message === 'data 400') { localStorage.removeItem(INVITE); joining = null; say('That invite has expired or was already used. Ask for a new one.'); }
+      else say('That didn’t work just now. Tap Let’s go again.');
       j.busy = false;
     }
     render(); scrollTo(0, 0);

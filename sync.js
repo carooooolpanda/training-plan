@@ -18,6 +18,15 @@ function same(a, b) {
 function merge(base, mine, theirs) {
   if (same(mine, base)) return theirs;
   if (same(theirs, base) || same(mine, theirs)) return mine;
+  // New on both devices: an empty value was never chosen, so it mustn’t wipe what the other one filled in.
+  if (base === undefined && theirs !== undefined && (mine === '' || mine === false || mine === null)) return theirs;
+  // Set ticks and the weekly schedule are merged position by position.
+  const flags = a => Array.isArray(a) && a.every(x => x === true || x === false || x === null);
+  const week = a => Array.isArray(a) && a.length === 7 && a.every(x => TYPES.includes(x));
+  if ((flags(mine) && flags(theirs)) || (week(mine) && week(theirs) && week(base))) {
+    const b = Array.isArray(base) ? base : [], blank = flags(mine) ? false : '';
+    return Array.from({ length: Math.max(mine.length, theirs.length) }, (_, i) => merge(b[i] ?? blank, mine[i] ?? blank, theirs[i] ?? blank));
+  }
   if (isObj(mine) && isObj(theirs)) {
     const out = {}, b = isObj(base) ? base : {};
     for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
@@ -53,7 +62,13 @@ async function signIn(email, password) {
   begin(s);
 }
 function begin(s) {
-  if (readJson(CACHED)?.user !== s.user.id) localStorage.removeItem(CACHED);
+  const c = readJson(CACHED), aside = user => `${CACHED}-${user}`;
+  if (c && c.user !== s.user.id) {
+    localStorage.removeItem(CACHED); // first, so there is room for the copy
+    if (c.user && !same(c.state, c.base)) try { localStorage.setItem(aside(c.user), JSON.stringify(c)); } catch (e) { /* no room to set it aside */ }
+  }
+  const held = localStorage.getItem(aside(s.user.id));
+  if (held && !localStorage.getItem(CACHED)) { localStorage.removeItem(aside(s.user.id)); localStorage.setItem(CACHED, held); }
   keepSession(s);
 }
 // Google sign-in (PKCE): the one-time code that comes back only works with the secret kept on this device.
@@ -86,7 +101,9 @@ const token = () => locked(async () => {
   const r = await auth('token?grant_type=refresh_token', { refresh_token: s.refresh });
   if (r.status === 400 || r.status === 401 || r.status === 403) { localStorage.removeItem(SESSION); throw new SignedOut(); }
   if (!r.ok) throw Error('refresh ' + r.status);
-  const n = await r.json(); keepSession(n); return n.access_token;
+  const n = await r.json();
+  if (session()?.refresh !== s.refresh) throw new SignedOut();
+  keepSession(n); return n.access_token;
 });
 const rows = (query, options) => api(`training_state?${query}`, options);
 async function api(path, options = {}) {

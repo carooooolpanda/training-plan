@@ -17,23 +17,26 @@ const weekday = s => (parse(s).getDay() + 6) % 7;
 const lastDate = () => addDays(state.program.start, state.program.weeks * 7 - 1);
 const clampDate = s => s < state.program.start ? state.program.start : s > lastDate() ? lastDate() : s;
 
-const validPerson = p => isObj(p) && typeof p.name === 'string' && isObj(p.plans) && isObj(p.days) && Array.isArray(p.todos) && Array.isArray(p.assessments)
+const validPerson = p => isObj(p) && typeof p.name === 'string' && isObj(p.plans) && isObj(p.days) && Array.isArray(p.todos) && p.todos.every(isObj) && Array.isArray(p.assessments)
   && Object.values(p.plans).every(x => isObj(x) && [x.schedule, x.gym, x.home, x.notes].every(Array.isArray))
   && Object.entries(p.days).every(([k, d]) => /^\d{4}-\d\d-\d\d$/.test(k) && isObj(d) && isObj(d.work));
-const valid = s => isObj(s) && s.version === 3 && isObj(s.program) && isObj(s.people) && Object.keys(s.people).length > 0 && Object.values(s.people).every(validPerson);
+const validProgram = p => isObj(p) && /^\d{4}-\d\d-\d\d$/.test(p.start) && Number.isInteger(+p.weeks) && p.weeks > 0 && p.weeks <= 104;
+const valid = s => isObj(s) && s.version === 3 && validProgram(s.program) && isObj(s.people) && Object.keys(s.people).length > 0 && Object.values(s.people).every(validPerson);
 
-let state = null, base = null, rev = 0;
+let state = null, base = null, rev = 0, pending = null;
 let who = localStorage.getItem('training-person') || '', sub = 'workout';
 const openRows = new Set(); // rows opened on the History page
 const me = () => state.people[who];
 let tab = 'training', date = null, week = 1, editing = null;
-let syncing = null, again = false, timer = 0, stale = false;
+let syncing = null, again = false, timer = 0, stale = false, stored = true;
 
 function say(text) { const m = document.getElementById('message'); m.textContent = text; m.hidden = !text; }
 const status = text => { document.getElementById('sync').textContent = text; };
 function keep() {
-  try { localStorage.setItem(CACHED, JSON.stringify({ user: session()?.user, state, base, rev })); return true; }
-  catch (e) { say('This device couldn’t store the change. Stay online until it says “Synced”.'); return false; }
+  const put = pending => localStorage.setItem(CACHED, JSON.stringify({ user: session()?.user, state, base, rev, pending }));
+  // The copy waiting for a reply is the first thing to go if space is short.
+  try { try { put(pending); } catch (e) { put(null); } return stored = true; }
+  catch (e) { say('This device couldn’t store the change. Stay online until it says “Synced”.'); return stored = false; }
 }
 function save() { keep(); status('Saving…'); clearTimeout(timer); timer = setTimeout(sync, 700); }
 function useState(s) {
@@ -48,32 +51,39 @@ function useState(s) {
 function sync() {
   if (syncing) { again = true; return syncing; }
   clearTimeout(timer);
+  const user = session()?.user, gone = () => session()?.user !== user;
   syncing = (async () => {
     try {
       for (let i = 0; i < 6; i++) {
         again = false;
         const [row] = await rows('select=rev,data');
+        if (gone()) return false; // signed out while this was on its way
         if (!row || !valid(row.data)) throw Error('no data');
+        if (pending && same(row.data, pending)) base = pending;
+        pending = null;
         if (row.rev !== rev || !state) {
           const merged = state ? merge(base, state, row.data) : row.data;
           base = clone(row.data); rev = row.rev; useState(clone(merged)); keep();
         }
         if (same(state, base)) { if (again) continue; status('Synced'); return true; }
         const sent = clone(state);
+        pending = sent; keep();
         const done = await rows(`rev=eq.${rev}`, { method: 'PATCH', body: JSON.stringify({ rev: rev + 1, data: sent, updated_at: new Date().toISOString() }) });
-        if (done.length) { base = sent; rev++; keep(); }
+        if (gone()) return false;
+        if (done.length) { base = sent; pending = null; rev++; keep(); }
       }
       timer = setTimeout(sync, 2000);
     } catch (e) {
+      if (gone() && !(e instanceof SignedOut)) return false;
       if (e instanceof SignedOut) { status(''); render(); if (state) say('Please sign in again. Anything not yet synced is still on this device.'); }
       else {
-        status(state ? (same(state, base) ? 'Offline' : 'Saved on this device, not synced yet') : '');
+        status(state ? (same(state, base) ? 'Offline' : stored ? 'Saved on this device, not synced yet' : 'Not saved yet') : '');
         if (!state) document.getElementById('app').innerHTML = page('No connection', '', '<section><p>Your plan couldn’t load. Check your internet and try again.</p><button class="main" data-act="retry">Try again</button></section>');
         clearTimeout(timer); timer = setTimeout(sync, 30000);
       }
       return false;
     }
-  })().finally(() => { syncing = null; });
+  })().finally(() => { syncing = null; if (session() && gone()) sync(); }); // someone else signed in meanwhile
   return syncing;
 }
 // Every page is a dark top with a light, rounded sheet below it.
@@ -219,7 +229,7 @@ function setLog(e, w, a) {
   const id = esc(e.id), hold = isHold(e.name), kg = !hold && usesWeight(e, a) && !kgAway(e, w);
   // On your own exercises the unit sits inside the box, and the first row changes it for all of them.
   const own = (isTry(e) || e.from) && !isSided(e.name), unit = unitOf(e);
-  const field = (k, i, label) => `<input data-work="${k}" data-id="${id}" data-i="${i}" value="${esc(typed(w, k, i))}" placeholder="${esc(expected(w, k, i, planned(e, k)) || hintFor(e, k))}" aria-label="Set ${i + 1} ${label}" ${k.startsWith('kg') ? '' : `inputmode="${k === 'rp' && unitOf(e) === 'min' ? 'decimal' : 'numeric'}"`}>`;
+  const field = (k, i, label) => `<input data-work="${k}" data-id="${id}" data-i="${i}" value="${esc(typed(w, k, i))}" placeholder="${esc(expected(w, k, i, planned(e, k)) || hintFor(e, k))}" aria-label="Set ${i + 1} ${label}" ${k.startsWith('kg') ? 'inputmode="decimal"' : `inputmode="${k === 'rp' && unitOf(e) === 'min' ? 'decimal' : 'numeric'}"`}>`;
   const done = i => `<button data-act="set" data-id="${id}" data-i="${i}" aria-pressed="${!!w.sets?.[i]}" aria-label="${esc(e.name)} set ${i + 1} done">${tick}</button>`;
   if (isSided(e.name)) return `<table class="log sides"><thead><tr><th>Set</th><th></th>${kg ? '<th>kg</th>' : ''}<th>Reps</th><th>Done</th></tr></thead>${Array.from({ length: e.sets }, (_, i) => `<tbody>${sidesOf(e.name).map(([k, r, side], n) =>
     `<tr>${n ? '' : `<td class="no" rowspan="2">${i + 1}</td>`}<th scope="row" title="${side.trim()}">${side[0].toUpperCase()}</th>${kg ? `<td>${field(k, i, `${side}weight in kg`)}</td>` : ''}<td>${field(r, i, `${side}reps`)}</td>${n ? '' : `<td class="tickcell" rowspan="2">${done(i)}</td>`}</tr>`).join('')}</tbody>`).join('')}</table>`;
@@ -232,6 +242,8 @@ let openId;
 const current = (list, d) => openId !== undefined ? openId : list.find(e => setsDone(d.work[e.id]) < e.sets)?.id;
 // A short note of your own on an exercise. It stays with the exercise until you change it.
 let memoOpen = '';
+let editFrom = null; // the week as it was when editing began
+let draft = {}; // the to-do being typed, kept across redraws
 function memo(id) {
   const text = me().memos?.[id] || '', at = `data-id="${esc(id)}"`;
   if (memoOpen === id) return `<textarea class="memo" data-memo="${esc(id)}" rows="3" maxlength="500" aria-label="Note">${esc(text)}</textarea>`;
@@ -250,7 +262,9 @@ function photoBox(key, a, alt) {
 function keepTried(day) {
   const d = me().days[day], w = d?.work['free-choice'], e = listFor(day, typeFor(day)).find(isTry), name = w?.tried?.trim();
   if (!e || !name || !setsDone(w)) return false;
-  const first = k => Object.values(w[k] || {}).find(Boolean) || '', id = `own-${day}-${encodeURIComponent(name.toLowerCase())}`;
+  const first = k => Object.values(w[k] || {}).find(Boolean) || '', stem = `own-${day}-${encodeURIComponent(name.toLowerCase())}`;
+  let id = stem;
+  for (let n = 2; d.work[id]; n++) id = `${stem}-${n}`; // the same name tried again keeps the earlier log
   const added = { id, name, sets: e.sets, unit: e.unit, reps: first('rp'), weight: first('kg'), note: '', from: day };
   for (const [n, plan] of Object.entries(me().plans)) if (+n >= weekOf(day) && !plan.gym.some(x => x.id === id)) {
     const at = plan.gym.findIndex(isTry);
@@ -329,7 +343,7 @@ function habitCards(d) {
     <li class="tile wide plainwhite"><label><b>How I felt the day after</b><textarea data-day="next" rows="2">${esc(d.next)}</textarea></label></li></ul>
   <h2 class="gap">To-dos</h2><ul class="todos plain">${list.map(t => { const late = !t.done && t.due && t.due < today(); return `<li class="${t.done ? 'done' : ''}"><button class="check" data-act="todo" data-id="${esc(t.id)}" aria-pressed="${t.done}" aria-label="${esc(t.text)}">${tick}</button><div><b>${esc(t.text)}</b>${t.due ? `<small class="${late ? 'late' : ''}">${late ? 'Overdue, ' : 'Due '}${short(t.due)}</small>` : ''}</div>
       <button class="quiet" data-act="todo-delete" data-id="${esc(t.id)}" aria-label="Delete ${esc(t.text)}">${arrow('M7 7l10 10M17 7L7 17')}</button></li>`; }).join('')}</ul>
-    <section><h2>Add a to-do</h2><form id="todo-form"><label class="grow">What needs doing?<input name="text" required maxlength="200"></label><label>Due (optional)<input type="date" name="due"></label><button class="main">Add</button></form></section>`;
+    <section><h2>Add a to-do</h2><form id="todo-form"><label class="grow">What needs doing?<input name="text" required maxlength="200" value="${esc(draft.text)}"></label><label>Due (optional)<input type="date" name="due" value="${esc(draft.due)}"></label><button class="main">Add</button></form></section>`;
 }
 
 function dayCard(d, type, plan, list, count) {
@@ -427,7 +441,7 @@ function checklist(s) {
   return `<div class="rows">${[...list, ...gone].map(e => {
     const w = d.work[e.id] || {}, a = about(e), n = Math.max(e.sets, w.sets?.length || 0), key = `${s} ${e.id}`, hold = isHold(e.name), kg = !hold && usesWeight(e, a);
     const goal = { weight: w.planWeight ?? e.weight, reps: w.planReps ?? e.reps };
-    return `<details data-key="${esc(key)}" ${openRows.has(key) ? 'open' : ''}><summary><span class="thumb">${picture(a, e.name)}</span><span class="nm"><b>${esc(w.tried || e.name)}</b><small>${esc(isSimple(e.id) ? e.note.split('. ')[0] : [goal.weight && `${goal.weight} kg`, amount({ name: e.name, unit: w.unit || e.unit }, goal.reps)].filter(Boolean).join(' × '))}</small></span>
+    return `<details data-key="${esc(key)}" ${openRows.has(key) ? 'open' : ''}><summary><span class="thumb">${picture(a, e.name)}</span><span class="nm"><b>${esc(w.tried || w.name || e.name)}</b><small>${esc(isSimple(e.id) ? e.note.split('. ')[0] : [goal.weight && `${goal.weight} kg`, amount({ name: e.name, unit: w.unit || e.unit }, goal.reps)].filter(Boolean).join(' × '))}</small></span>
       <span class="dots" role="img" aria-label="${setsDone(w)} of ${n} done">${Array.from({ length: n }, (_, i) => `<i class="${w.sets?.[i] ? 'on' : ''}">${w.sets?.[i] ? tick : n > 1 ? i + 1 : ''}</i>`).join('')}</span></summary>
       <div class="more">${facts(a)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : `<table class="log read"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : hold ? '<th>Angle °</th>' : ''}<th>${HEADS[unitOf({ name: e.name, unit: w.unit || e.unit })]}</th><th>Done</th></tr></thead><tbody>${Array.from({ length: n }, (_, i) => (hasRight(w) ? sidesOf(e.name) : [['kg', 'rp', '']]).map(([k, r, side]) =>
         `<tr><td>${i + 1}${side && ` ${side[0].toUpperCase()}`}</td>${kg || hold ? `<td>${esc(typed(w, hold ? 'ang' : k, i) || '–')}</td>` : ''}<td>${esc(typed(w, r, i) || (w.sets?.[i] && w.planReps && !isCount(w.planReps) ? w.planReps : '–'))}</td><td>${w.sets?.[i] ? tick + '<span class="sr">Yes</span>' : 'No'}</td></tr>`).join('')).join('')}</tbody></table>`}</div></details>`; }).join('')}</div>`;
@@ -513,7 +527,7 @@ function autoTick(el) {
 
 const actions = {
   ...shareActions,
-  tab: b => { if (!leaveEdit()) return; tab = b.dataset.tab; viewing = null; closeCircle(); if (tab === 'history' || tab === 'circle') loadShares(); if (tab === 'plan') week = weekOf(date); },
+  tab: b => { if (!leaveEdit()) return; if (openId === 'free-choice') openId = undefined; tab = b.dataset.tab; viewing = null; closeCircle(); if (tab === 'history' || tab === 'circle') loadShares(); if (tab === 'plan') week = weekOf(date); },
   day: b => { date = b.dataset.date; openId = undefined; },
   move: b => { openId = undefined; date = clampDate(addDays(date, +b.dataset.n)); },
   open: b => { openId = undefined; date = b.dataset.date; tab = 'training'; sub = 'workout'; },
@@ -527,7 +541,7 @@ const actions = {
     if (on && !isSimple(e.id)) { for (const [k, r] of sidesOf(e.name)) { (w[k] ||= {})[i] ||= expected(w, k, i, planned(e, k)); (w[r] ||= {})[i] ||= expected(w, r, i, planned(e, 'rp')); } if (isHold(e.name)) (w.ang ||= {})[i] ||= expected(w, 'ang', i, planned(e, 'ang')); }
     // Finishing the last set moves on to the next card; anything else keeps this one open.
     openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; if (isTry(e)) openId = e.id; save(); },
-  card: b => { const list = resultsOn(date) ? resultCards(date) : listFor(date, typeFor(date)); openId = current(list.filter(e => !isTry(e)), getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
+  card: b => { openId = b.closest('.sheetcard').classList.contains('open') ? '' : b.dataset.id; },
   'set-add': b => changeSets(b.dataset.id, 1),
   'set-remove': b => changeSets(b.dataset.id, -1),
   kg: b => { showKg.add(b.dataset.id); openId = b.dataset.id; },
@@ -536,7 +550,7 @@ const actions = {
   mood: b => { const d = editDay(date); d.mood = d.mood === b.dataset.id ? '' : b.dataset.id; save(); }, // tap again to clear
   sub: b => { sub = b.dataset.id; },
   habit: b => { const d = editDay(date); d[b.dataset.id] = !d[b.dataset.id]; save(); },
-  person: b => { if (!leaveEdit()) return; who = b.dataset.id; localStorage.setItem('training-person', who); openId = undefined; },
+  person: b => { if (!leaveEdit()) return; who = b.dataset.id; localStorage.setItem('training-person', who); openId = undefined; draft = {}; },
   'person-delete': b => { const p = state.people[b.dataset.id]; if (!confirm(`Remove ${p.name}, including their whole history? This can’t be undone.`)) return; delete state.people[b.dataset.id]; save(); },
   share: async b => {
     const text = weekText(+b.dataset.id);
@@ -547,14 +561,19 @@ const actions = {
   },
   todo: b => { const t = me().todos.find(x => x.id === b.dataset.id); t.done = !t.done; save(); },
   'todo-delete': b => { const t = me().todos.find(x => x.id === b.dataset.id); if (!confirm(`Delete “${t.text}”?`)) return; me().todos = me().todos.filter(x => x !== t); save(); },
-  edit: () => { editing = clone(me().plans[week]); },
-  copy: b => { editing = clone(me().plans[b.dataset.from]); },
-  blank: () => { editing = { schedule: Array(7).fill('Rest'), warmup: '', cooldown: '', gym: [], home: [], notes: [] }; },
+  edit: () => { editFrom = clone(me().plans[week]); editing = clone(editFrom); },
+  copy: b => { editFrom = null; editing = clone(me().plans[b.dataset.from]); },
+  blank: () => { editFrom = null; editing = { schedule: Array(7).fill('Rest'), warmup: '', cooldown: '', gym: [], home: [], notes: [] }; },
   'edit-cancel': () => { leaveEdit(); },
   'edit-save': () => {
     for (const k of ['gym', 'home']) editing[k] = editing[k].filter(e => e.name.trim());
     editing.notes = editing.notes.filter(n => n.trim());
-    me().plans[week] = editing; editing = null; save(); say(`Week ${week} saved.`);
+    // Days already past or trained keep their type when the schedule changes.
+    for (let n = 0; n < 7; n++) {
+      const s = addDays(state.program.start, (week - 1) * 7 + n), d = getDay(s), type = typeFor(s);
+      if (type && !d.type && (s < today() || resultsOn(s) || d.sessionDone || Object.values(d.work).some(touched))) editDay(s).type = type;
+    }
+    me().plans[week] = editFrom && me().plans[week] ? merge(editFrom, editing, me().plans[week]) : editing; editing = null; save(); say(`Week ${week} saved.`);
   },
   'ex-add': b => { editing[b.dataset.kind].push({ id: newId(), name: '', weight: '', reps: '', sets: 3, note: '' }); },
   'ex-delete': b => { editing[b.dataset.kind].splice(+b.dataset.i, 1); },
@@ -596,7 +615,8 @@ document.addEventListener('click', ev => {
 
 document.addEventListener('input', ev => {
   const el = ev.target, { work, day, edit, id, i, k, memo } = el.dataset;
-  if (el.dataset.pic) return;
+  if (el.closest('#todo-form')) draft[el.name] = el.value;
+  else if (el.dataset.pic) return;
   else if ('try' in el.dataset) { const w = workEntry('free-choice'); w.tried = el.value; w.name = el.value.trim() || w.name; save(); }
   else if (memo) {
     const all = me().memos ||= {};
@@ -657,7 +677,7 @@ document.addEventListener('submit', async ev => {
   if (ev.target.id !== 'todo-form') return;
   ev.preventDefault();
   const f = new FormData(ev.target), text = f.get('text').trim(); if (!text) return;
-  me().todos.push({ id: newId(), text, due: f.get('due'), done: false }); save(); render();
+  me().todos.push({ id: newId(), text, due: f.get('due'), done: false }); draft = {}; save(); render();
   document.querySelector('#todo-form input').focus({ preventScroll: true });
 });
 // Closing the note swaps just that box, so a tap on something else still lands.
@@ -669,13 +689,13 @@ async function signOut() {
   if (!same(state, base) && !await sync() && !confirm('Some changes haven’t synced and will be lost. Sign out anyway?')) return;
   const s = session();
   clearTimeout(timer); localStorage.removeItem(SESSION); localStorage.removeItem(CACHED);
-  state = base = null; rev = 0; tab = 'training'; forgetShares(); status(''); render();
+  state = base = pending = null; rev = 0; tab = 'training'; draft = {}; forgetShares(); status(''); render();
   if (s) auth('logout?scope=local', {}, s.access).catch(() => {});
 }
 function start() {
   const c = readJson(CACHED), s = session();
-  state = base = null; rev = 0; forgetShares();
-  if (s && c && c.user === s.user && valid(c.state)) { base = c.base; rev = c.rev; useState(c.state); } else render();
+  state = base = pending = null; rev = 0; forgetShares();
+  if (s && c && c.user === s.user && valid(c.state)) { base = c.base; rev = c.rev; pending = c.pending || null; useState(c.state); } else render();
   if (s) sync().then(() => { loadShares(); checkInvite(); });
 }
 async function openApp() {
@@ -684,12 +704,28 @@ async function openApp() {
   start(); if (problem) say(problem);
 }
 addEventListener('online', () => { if (session()) sync(); });
+// Left open overnight: if the day being shown was today, move on to the new one.
+let seenDay = today();
+function newDay() {
+  const now = today();
+  if (now === seenDay || !state || editing) return;
+  if (date === clampDate(seenDay)) { date = clampDate(now); week = weekOf(date); openId = undefined; }
+  seenDay = now; render();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') newDay(); });
 document.addEventListener('visibilitychange', () => { if (session() && (document.visibilityState === 'visible' || (state && !same(state, base)))) sync(); if (document.visibilityState === 'visible') loadShares(); });
 // A second tab on this device: take in its changes before they are overwritten here.
 addEventListener('storage', ev => {
   if (ev.key === SESSION && !ev.newValue) { state = base = null; rev = 0; forgetShares(); clearTimeout(timer); render(); }
   else if (ev.key === SESSION && !state) start();
-  else if (ev.key === CACHED && state) sync();
+  else if (ev.key === CACHED && state) {
+    const c = readJson(CACHED);
+    if (c && c.user === session()?.user && valid(c.state)) {
+      base = c.base; rev = c.rev; pending = c.pending || null;
+      if (!same(c.state, state)) useState(c.state);
+    }
+    sync();
+  }
 });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 openApp();
