@@ -139,6 +139,44 @@ function editorPage() {
 }
 const planFrom = week => { const by = me().sent?.[week]?.by; return by ? `From ${esc(by)}` : 'Your plan'; };
 
+// ---- The same new week for someone else you train. Only if they let you write their plan and have nothing for that week yet.
+// They keep their own weights. Notes stay behind: they were written for one person and can say something private.
+function planForMe(plan) {
+  const past = Object.keys(me().plans).map(Number).sort((a, b) => b - a).map(n => me().plans[n]), own = past.flatMap(p => [...p.gym, ...p.home]).filter(e => !isTry(e)), out = blankPlan();
+  for (const kind of ['gym', 'home']) {
+    const used = new Set();
+    out[kind] = plan[kind].map(e => {
+      if (isTry(e)) return { id: e.id, name: e.name, weight: '', reps: '', sets: 1, note: '' };
+      const mine = own.find(x => !used.has(x.id) && x.name.trim().toLowerCase() === e.name.trim().toLowerCase()), was = mine ? setsOf(mine) : [];
+      const id = mine ? mine.id : used.has(e.id) || own.some(x => x.id === e.id) ? newId() : e.id, rest = restOf(e); used.add(id);
+      const x = { id, name: mine ? mine.name : e.name, weight: '', reps: '', sets: 1, note: mine ? noteOf(mine) : '' };
+      if (rest != null) x.rest = rest; if (e.unit) x.unit = e.unit; for (const k of ['equipment', 'muscles']) if (mine?.[k]) x[k] = mine[k];
+      packSets(x, setsOf(e).map((s, i) => ({ weight: (was[i] || was.at(-1))?.weight || '', reps: s.reps })));
+      return x;
+    });
+  }
+  for (const [k, fields] of [['warmup', 'warm'], ['cooldown', 'cool']]) {
+    // Free text can't be told apart from a note, so then they keep the one they had.
+    const c = cardioOf(plan, k), free = c?.type === 'Other' && (c.words || !plan[fields]), use = free ? past[0] && cardioOf(past[0], k) : c && { ...c, note: '', words: undefined };
+    if (use) setCardio(out, k, clone(use));
+  }
+  out.schedule = [...plan.schedule]; out.acts = (plan.acts || []).map(a => ({ id: newId(), day: a.day, name: a.name, minutes: a.minutes ?? '', note: '' })); out.also = (plan.also || []).map(a => ({ ...a, id: newId() }));
+  return evenPlan(out);
+}
+function others() {
+  if (!ed.owner || ed.base) return [];
+  const start = inEd(() => weekDate(ed.week, 0)), plan = readyPlan();
+  return sharedWithMe.filter(s => s.role === 'trainer' && s.person.canPlan && s.owner !== ed.owner).map(s => as(s, () => {
+    const week = Array.from({ length: state.program.weeks }, (_, i) => i + 1).find(n => weekDate(n, 0) === start);
+    if (!week || me().plans[week] || draftFor(s.owner, week)) return null;
+    const theirs = planForMe(plan), blank = ['gym', 'home'].reduce((n, k) => n + theirs[k].filter((e, i) => !e.weight && plan[k][i].weight).length, 0);
+    return { owner: s.owner, name: s.person.name, week, plan: theirs, blank };
+  })).filter(Boolean);
+}
+const alsoTo = () => others().filter(o => ed.also?.includes(o.owner));
+const alsoBox = list => list.length ? `<div class="group">${list.map(o => `<button class="row" role="switch" data-act="ed-also" data-id="${esc(o.owner)}" aria-checked="${!!ed.also?.includes(o.owner)}" ${ed.busy ? 'disabled' : ''}><span><b>Also send to ${esc(o.name)}</b><small>Their own weights, no notes${o.blank ? `. ${o.blank} still ${o.blank === 1 ? 'needs' : 'need'} a weight` : ''}</small></span><i class="switch"></i></button>`).join('')}</div>` : '';
+const namesOf = list => list.length > 2 ? `${list.length} people` : list.join(' and ');
+
 // ---- Check before sending
 function checkPage() {
   const odd = ed.owner ? inEd(() => oddJumps(against(), ed.plan)).filter(o => !ed.okay.includes(o.id + o.to)) : [];
@@ -151,7 +189,7 @@ function checkPage() {
       <button class="d-row" data-act="ed-days"><span class="d-in"><b>Days</b>${daySquares(ed.plan, ed.week, doneDays())}${dayCounts(ed.plan)}</span>${arrow(G.right)}</button>
       <button class="d-row" data-act="ed-note"><span class="d-in"><b>Note for the week</b><small class="d-s">${esc(ed.plan.notes.join(' ')) || 'None yet'}</small></span>${arrow(G.right)}</button>`;
   });
-  return `${slimTop(`Check Week ${ed.week}`, `Starts ${inEd(() => pretty(weekDate(ed.week, 0)))}`, 'ed-back')}<div class="sheet">${body}</div><div class="sendbar"><button class="main" data-act="ed-send" ${odd.length || ed.busy ? 'disabled' : ''}>${ed.busy ? 'Sending…' : `Send to ${esc(edName())}`}</button></div>${popup()}`;
+  return `${slimTop(`Check Week ${ed.week}`, `Starts ${inEd(() => pretty(weekDate(ed.week, 0)))}`, 'ed-back')}<div class="sheet">${body}${alsoBox(others())}</div><div class="sendbar"><button class="main" data-act="ed-send" ${odd.length || ed.busy ? 'disabled' : ''}>${ed.busy ? 'Sending…' : `Send to ${esc(namesOf([edName(), ...alsoTo().map(o => o.name)]))}`}</button></div>${popup()}`;
 }
 
 // ---- Pop-ups
@@ -333,11 +371,16 @@ const readyPlan = () => evenPlan(ed.plan);
 function takeMix(plan) { ed.plan = plan; ed.base = bare(clone(me().plans[ed.week])); ed.mixed = true; }
 async function sendPlan() {
   if (ed.busy) return; const job = ed; job.busy = true; pop = null; undone = null; render();
-  const plan = readyPlan(), first = !job.base;
+  const plan = readyPlan(), first = !job.base, also = alsoTo();
   try {
     await rpc('trainer_send_plan', { owner_id: job.owner, week: job.week, plan, base: job.base, local_day: today() });
-    dropDraft(job.owner, job.week); const name = edName(); await loadShares(true);
-    if (ed === job) { ed = null; tv = { ...tv, owner: job.owner, sub: 'plans', open: String(job.week), all: false, sent: first ? `Week ${job.week} sent to ${name}` : `Changes sent to ${name}` }; toTop = true; }
+    dropDraft(job.owner, job.week); const name = edName(), failed = [];
+    // Kept as a draft until it has really gone, so nothing is lost if this stops halfway.
+    for (const o of also) setDraft(draftKey(o.owner, o.week), { plan: o.plan, base: null, doc: null, asks: {}, unread: [], okay: [], from: null, at: Date.now() });
+    for (const o of also) try { await rpc('trainer_send_plan', { owner_id: o.owner, week: o.week, plan: o.plan, base: null, local_day: today() }); dropDraft(o.owner, o.week); } catch (e) { failed.push(o.name); }
+    const got = [name, ...also.map(o => o.name).filter(n => !failed.includes(n))];
+    await loadShares(true);
+    if (ed === job) { ed = null; tv = { ...tv, owner: job.owner, sub: 'plans', open: String(job.week), all: false, sent: first ? `Week ${job.week} sent to ${namesOf(got)}${failed.length ? `. Not sent to ${namesOf(failed)} yet, it’s kept as a draft` : ''}` : `Changes sent to ${name}` }; toTop = true; }
   } catch (e) {
     job.busy = false; if (ed !== job) return;
     if (e.message === 'data 409') { await loadShares(true); inEd(() => { const now = me().plans[job.week]; pop = { k: 'clash', list: planDiff(job.base || blankPlan(), now ? bare(now) : blankPlan()) }; }); }
@@ -407,6 +450,7 @@ const editorActions = {
     ed.step = 'check'; toTop = true;
   },
   'ed-send': () => { sendPlan(); },
+  'ed-also': b => { const id = b.dataset.id, now = ed.also || []; ed.also = now.includes(id) ? now.filter(x => x !== id) : [...now, id]; },
   'why-save': () => { saveOwn(pop.note); },
   'clash-mine': () => { if (pop.mix) takeMix(pop.mix); else inEd(() => { const now = me().plans[ed.week]; ed.base = now ? bare(clone(now)) : null; }); pop = null; if (ed.owner) sendPlan(); else editorActions['ed-go'](); },
   'clash-theirs': () => { const { owner, week } = ed; dropDraft(owner, week); beginEdit(owner, week, inOwner(owner, () => !!me().plans[week]) ? 'edit' : 'blank'); },
