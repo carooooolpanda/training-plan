@@ -54,7 +54,12 @@ function dropDraft(owner, week) {
 async function loadDrafts() {
   if (!sharedWithMe.some(s => s.person.canPlan)) return;
   const got = await api('plan_drafts?select=owner,week,data');
-  for (const r of got) { const mine = draftFor(r.owner, r.week); if (isObj(r.data) && validDraft(r.data) && (!mine || mine.at < r.data.at)) setDraft(draftKey(r.owner, r.week), r.data); }
+  for (const r of got) { const mine = draftFor(r.owner, r.week); if (isObj(r.data) && validDraft(r.data) && (!mine || mine.fresh || mine.at < r.data.at)) setDraft(draftKey(r.owner, r.week), r.data); }
+}
+// A draft made for someone because sending failed. It never replaces one already written on another device.
+async function newDraft(o) {
+  try { await api('plan_drafts', { method: 'POST', body: JSON.stringify({ owner: o.owner, week: o.week, data: o.draft, updated_at: new Date().toISOString() }) }); }
+  catch (e) { if (e.message !== 'data 409') return; setDraft(draftKey(o.owner, o.week), null); o.why = 'You already have a draft for that week.'; await loadDrafts().catch(() => {}); }
 }
 const validDraft = d => isObj(d.plan) && [d.plan.schedule, d.plan.gym, d.plan.home, d.plan.notes].every(Array.isArray);
 
@@ -169,7 +174,7 @@ function planForMe(plan) {
 }
 function others() {
   // Someone already chosen stays chosen if the first person’s week changed meanwhile.
-  if (!ed.owner || (ed.base && !ed.also?.length)) return [];
+  if (!ed.owner || (ed.base && !ed.also)) return [];
   const start = inEd(() => weekDate(ed.week, 0)), plan = readyPlan();
   return sharedWithMe.filter(s => s.role === 'trainer' && s.person.canPlan && s.owner !== ed.owner).map(s => as(s, () => {
     const week = Array.from({ length: state.program.weeks }, (_, i) => i + 1).find(n => weekDate(n, 0) === start);
@@ -383,21 +388,24 @@ const readyPlan = () => evenPlan(ed.plan);
 function takeMix(plan) { ed.plan = plan; ed.base = bare(clone(me().plans[ed.week])); ed.mixed = true; }
 async function sendPlan() {
   if (ed.busy) return; const job = ed; job.busy = true; pop = null; undone = null; render();
-  const plan = readyPlan(), first = !job.base, also = alsoTo(), start = inEd(() => weekDate(job.week, 0));
-  const missed = (job.also || []).filter(id => !also.some(o => o.owner === id)).map(id => ({ name: job.names[id], text: whyNot(id, start) }));
+  const plan = readyPlan(), first = !job.base, start = inEd(() => weekDate(job.week, 0));
+  let also = alsoTo();
+  const missed = () => (job.also || []).filter(id => !also.some(o => o.owner === id)).map(id => ({ name: job.names[id], text: whyNot(id, start) }));
   try {
+    // Sending clears a draft for that week, so first look for one written on another device. If that fails, nothing is sent.
+    if (also.length) { await loadDrafts(); also = also.filter(o => !draftFor(o.owner, o.week)); }
     await rpc('trainer_send_plan', { owner_id: job.owner, week: job.week, plan, base: job.base, local_day: today() });
     dropDraft(job.owner, job.week); const name = edName(), failed = [];
     // Kept as a draft until it has really gone, so nothing is lost if this stops halfway.
-    for (const o of also) setDraft(draftKey(o.owner, o.week), o.draft = { plan: o.plan, base: null, doc: null, asks: {}, unread: [], okay: [], from: null, at: Date.now() });
-    for (const o of also) try { await rpc('trainer_send_plan', { owner_id: o.owner, week: o.week, plan: o.plan, base: null, local_day: today() }); dropDraft(o.owner, o.week); } catch (e) {
+    for (const o of also) setDraft(draftKey(o.owner, o.week), o.draft = { fresh: true, plan: o.plan, base: null, doc: null, asks: {}, unread: [], okay: [], from: null, at: Date.now() });
+    for (const o of also) try { await rpc('trainer_send_plan', { owner_id: o.owner, week: o.week, plan: o.plan, base: null, local_day: today() }); setDraft(draftKey(o.owner, o.week), null); } catch (e) {
       // Without permission, or with a plan already there, a draft would be no use.
       o.why = { 'data 403': 'They no longer let you write their plan.', 'data 409': 'They already have a plan for that week.' }[e.message];
-      failed.push(o); if (o.why) dropDraft(o.owner, o.week); else pushDraft(o.owner, o.week, o.draft);
+      failed.push(o); if (o.why) setDraft(draftKey(o.owner, o.week), null); else await newDraft(o);
     }
     const got = also.filter(o => !failed.includes(o)), sameWeek = got.every(o => o.week === job.week);
     await loadShares(true);
-    if (ed === job) { ed = null; tv = { ...tv, owner: job.owner, sub: 'plans', open: String(job.week), all: false, sent: first || also.length ? `${sameWeek ? `Week ${job.week}` : 'Plan'} sent to ${namesOf([name, ...got.map(o => o.name)])}` : `Changes sent to ${name}`, unsent: [...failed.map(o => ({ name: o.name, text: o.why || `Week ${o.week} is kept as a draft in their plans.` })), ...missed] }; toTop = true; }
+    if (ed === job) { ed = null; tv = { ...tv, owner: job.owner, sub: 'plans', open: String(job.week), all: false, sent: first || also.length ? `${sameWeek ? `Week ${job.week}` : 'Plan'} sent to ${namesOf([name, ...got.map(o => o.name)])}` : `Changes sent to ${name}`, unsent: [...failed.map(o => ({ name: o.name, text: o.why || `Week ${o.week} is kept as a draft in their plans.` })), ...missed()] }; toTop = true; }
   } catch (e) {
     job.busy = false; if (ed !== job) return;
     if (e.message === 'data 409') { await loadShares(true); inEd(() => { const now = me().plans[job.week]; pop = { k: 'clash', list: planDiff(job.base || blankPlan(), now ? bare(now) : blankPlan()) }; }); }
@@ -462,15 +470,15 @@ const editorActions = {
     const empty = !ed.plan.gym.length && !ed.plan.home.length && !actsOf(ed.plan).length; if (empty) { say('Add an exercise or an activity first.'); scrollTo(0, 0); return; }
     if (!ed.owner) { const sent = me().sent?.[ed.week], list = planDiff(ed.base, readyPlan()); if (ed.base && same(evenPlan(ed.base), readyPlan())) { dropDraft(null, ed.week); closeEdit(); return; } if (sent && ed.base) pop = { k: 'why', by: sent.by || 'Your trainer', list, note: wasChanged(ed.week).length ? whyOf(ed.week) : '' }; else saveOwn(); return; }
     const odd = inEd(() => oddJumps(against(), ed.plan)).some(o => !ed.okay.includes(o.id + o.to));
-    if (ed.base && same(evenPlan(ed.base), readyPlan())) { say('Nothing has changed yet.'); scrollTo(0, 0); return; }
-    if (ed.base && !odd) { sendPlan(); return; }
+    if (ed.base && same(evenPlan(ed.base), readyPlan())) { say(`Nothing has changed yet${ed.also?.length ? `, so it hasn’t been sent to ${namesOf(ed.also.map(id => ed.names[id]))} either` : ''}.`); scrollTo(0, 0); return; }
+    if (ed.base && !odd && !ed.also) { sendPlan(); return; }
     ed.step = 'check'; toTop = true;
   },
   'ed-send': () => { sendPlan(); },
   'ed-also': b => { const id = b.dataset.id, now = ed.also || []; (ed.names ||= {})[id] = sharedWithMe.find(s => s.owner === id)?.person.name || 'them'; ed.also = now.includes(id) ? now.filter(x => x !== id) : [...now, id]; },
   'why-save': () => { saveOwn(pop.note); },
   'clash-mine': () => { if (pop.mix) takeMix(pop.mix); else inEd(() => { const now = me().plans[ed.week]; ed.base = now ? bare(clone(now)) : null; }); pop = null; if (ed.owner) sendPlan(); else editorActions['ed-go'](); },
-  'clash-theirs': () => { const { owner, week } = ed; dropDraft(owner, week); beginEdit(owner, week, inOwner(owner, () => !!me().plans[week]) ? 'edit' : 'blank'); },
+  'clash-theirs': () => { const { owner, week, also, names } = ed; dropDraft(owner, week); beginEdit(owner, week, inOwner(owner, () => !!me().plans[week]) ? 'edit' : 'blank', { also, names }); },
   'start-copy': b => { beginEdit(b.dataset.i || null, +b.dataset.id, 'copy'); }, 'start-blank': b => { beginEdit(b.dataset.i || null, +b.dataset.id, 'blank'); ed.open.Gym = true; },
   'start-edit': b => { const o = b.dataset.i || null, w = +b.dataset.id; beginEdit(o, w, draftFor(o, w) ? 'draft' : 'edit'); }, 'start-draft': b => { beginEdit(b.dataset.i || null, +b.dataset.id, 'draft'); },
   'draft-ask': b => { pop = { k: 'discard', week: +b.dataset.id, owner: b.dataset.i || null }; }, 'draft-drop': () => { dropDraft(pop.owner, pop.week); pop = null; },
