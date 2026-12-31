@@ -76,6 +76,17 @@ function putPlan(week, plan) {
   me().plans[week] = next;
 }
 
+// A new plan can arrive while you train. If it drops something you are logging, that day keeps the plan you were following.
+const keepPlan = (p, s, plan) => { const now = p.plans[weekOf(s)]; if (now && plan) now.old = [{ dates: [s], plan: bare(clone(plan)) }, ...(now.old || [])]; return !!now; };
+function lookIn(data, id, look) { const was = [state, who]; state = data; who = id; try { return look(); } finally { [state, who] = was; } }
+function keepStarted(merged, mine, before) {
+  for (const id of Object.keys(mine.people)) if (merged.people[id]) for (const [s, d] of Object.entries(mine.people[id].days)) {
+    if (same(d.work, before?.people?.[id]?.days?.[s]?.work)) continue; // the other side already knew about these
+    const [list, plan] = lookIn(mine, id, () => [listFor(s), planAt(s)]), now = lookIn(merged, id, () => listFor(s)).map(e => e.id);
+    if (list.some(e => d.work[e.id] && touched(d.work[e.id]) && !now.includes(e.id))) keepPlan(merged.people[id], s, plan);
+  }
+}
+
 // Rest used to be written in the note (“Rest 1 min”). Read it from there until the exercise is next saved.
 const REST = /\b(no rest|rest (\d+(?:\.\d+)?) ?(min(?:ute)?s?|sec(?:ond)?s?))\b[.,]? ?/i;
 function restOf(e) {
@@ -103,6 +114,14 @@ function readCardio(text) {
   const plain = s => s.toLowerCase().replace(/[\s.,;]+/g, ' ').trim();
   if (plain(cardioText(c)) !== plain(text)) c.words = text.trim();
   return c;
+}
+// Written warm ups keep their words when only a number changes: the number is changed inside the words.
+const IN_WORDS = { minutes: /()(\d+(?:\.\d+)?)(?=\s*min)/i, incline: /(incline\D{0,10})(\d+(?:\.\d+)?)/i, speed: /(speed\D{0,6})(\d+(?:\.\d+)?)/i, level: /(level\D{0,4})(\d+)/i };
+function newWords(was, c) {
+  if (!was.words || c.type !== was.type || (c.name || '') !== (was.name || '')) return '';
+  let text = was.words;
+  for (const k of Object.keys(IN_WORDS)) if ((c[k] || '') !== (was[k] || '')) { if (!num(c[k]) || IN_WORDS[k].exec(text)?.[2] !== was[k]) return ''; text = text.replace(IN_WORDS[k], (_, lead) => lead + c[k]); }
+  return text;
 }
 const cardioOf = (plan, k) => (k === 'warmup' ? plan.warm : plan.cool) || readCardio(plan[k]);
 function setCardio(plan, k, c) { plan[k === 'warmup' ? 'warm' : 'cool'] = c; plan[k] = cardioText(c); }

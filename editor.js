@@ -174,7 +174,7 @@ function openExercise(kind, id) {
 }
 // Name, equipment and muscles: your own plan only, and out of the way until you ask for them.
 const detail = (k, label, hint, max) => `<label class="q-nm">${label}<input data-pop="${k}" maxlength="${max}" value="${esc(pop[k])}" placeholder="${esc(hint)}"></label>`;
-const detailsBox = a => ed.owner ? '' : pop.more ? `<section class="q">${detail('name', 'Name', pop.e.name, 60)}${detail('equipment', 'Equipment', a.equipment, 100)}${detail('muscles', 'Muscles', a.main.join(', '), 200)}</section>` : `<button class="second q-add zo" data-act="ex-more-about">Change name or equipment</button>`;
+const detailsBox = a => ed.owner ? '' : pop.more ? `<section class="q">${detail('name', 'Name', pop.e.name, 60)}${detail('equipment', 'Equipment', a.equipment, 100)}${detail('muscles', 'Muscles', a.main.join(', '), 200)}</section>` : `<button class="second q-add zo" data-act="ex-more-about">Change name or details</button>`;
 function exercisePop() {
   const { e, sets, split, at, tab } = pop, a = about(e), sided = isSided(e.name), unit = unitOf(e), word = { reps: 'Reps', sec: 'Seconds', min: 'Minutes' }[unit];
   const pic = `<span class="thumb">${picture(a, e.name)}</span>`, kg = usesWeight(e, a), max = isMax(sets[0].reps);
@@ -311,7 +311,7 @@ function savePop() {
     if (p.name.trim()) e.name = p.name === e.name ? e.name : p.name.trim();
     for (const k of ['equipment', 'muscles']) if (p[k] !== (e[k] || '')) { if (p[k].trim()) e[k] = p[k].trim(); else delete e[k]; }
     delete ed.asks[p.id];
-  } else if (p.k === 'cardio') { delete ed.asks[p.id]; if (same({ c: p.c, note: p.note }, p.was)) { pop = null; keepDraft(); return; } const c = { ...p.c, note: (p.note || '').trim() }; delete c.words; for (const k of ['level', 'speed', 'incline']) if (!CARDIO[c.type].includes(k)) c[k] = ''; setCardio(ed.plan, p.id, c); }
+  } else if (p.k === 'cardio') { delete ed.asks[p.id]; if (same({ c: p.c, note: p.note }, p.was)) { pop = null; keepDraft(); return; } const words = p.was && p.note === p.was.note ? newWords(p.was.c, p.c) : '', c = { ...p.c, note: words ? p.c.note || '' : (p.note || '').trim() }; if (words) c.words = words; else delete c.words; for (const k of ['level', 'speed', 'incline']) if (!CARDIO[c.type].includes(k)) c[k] = ''; setCardio(ed.plan, p.id, c); }
   else if (p.k === 'days') { p.days.forEach((parts, i) => { if (!doneDays().includes(i)) setPartsMaybe(i, parts.filter(x => x.type)); }); for (const id of Object.keys(ed.asks)) if (id === 'days' || (!actsOf(ed.plan).some(a => a.id === id) && !/^(warmup|cooldown)$/.test(id) && !planHas(id))) delete ed.asks[id]; }
   else if (p.k === 'act') { const parts = partsOf(ed.plan, p.i), a = parts[p.n]; if (p.minutes === (a.minutes || '') && p.note === (a.note || '')) { pop = null; keepDraft(); return; } Object.assign(a, { minutes: p.minutes, note: (p.note || '').trim() }); delete parts[p.n].old; setParts(ed.plan, p.i, parts); }
   else if (p.k === 'note' && p.note !== ed.plan.notes.join('\n')) ed.plan.notes = p.note.split('\n').map(x => x.trim()).filter(Boolean);

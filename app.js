@@ -73,8 +73,9 @@ function sync() {
         if (pending && (same(row.data, pending) || (pending.saves?.[device] && row.data.saves?.[device] === pending.saves[device]))) base = pending;
         pending = null;
         if (row.rev !== rev || !state) {
-          const merged = state ? merge(base, state, row.data) : row.data;
-          base = clone(row.data); rev = row.rev; useState(clone(merged)); keep();
+          const merged = clone(state ? merge(base, state, row.data) : row.data);
+          if (state) keepStarted(merged, state, base);
+          base = clone(row.data); rev = row.rev; useState(merged); keep();
         }
         if (same(state, base)) { if (again) continue; status('Synced'); return true; }
         (state.saves ||= {})[device] = newId();
@@ -484,6 +485,7 @@ function render() {
   if (!ready) { document.getElementById('app').innerHTML = session() ? page('Loading your plan…', '', '') : loginPage(); return; }
   // Anything tried and no longer open becomes its own exercise, also after the app was closed on it.
   for (const day of Object.keys(me().days)) if (!(day === date && openId === 'free-choice') && keepTried(day)) save();
+  drawn = { date, who, plan: planAt(date) && clone(planAt(date)), list: clone(listFor(date)) };
   if (tv && !client()) closeTrainer();
   const own = tab === 'training' || tab === 'plan', scroller = document.querySelector('.zsc'), at = scroller?.scrollTop, kind = document.body.dataset.pop;
   const full = picking?.found ? pickPage : ed ? editorPage : tab === 'circle' && tv ? trainerPage : tab === 'account' && aboutYou ? aboutYouPage : own && arrived && me().sent?.[arrived] && me().plans[arrived] ? arrivedPage : null;
@@ -496,8 +498,15 @@ function render() {
   document.querySelectorAll('body > header, body > nav').forEach(x => { x.inert = !!box; }); if (box) for (const x of box.parentElement.children) x.inert = x !== box && !x.matches('.dim');
   if (box && now === kind) { const z = box.querySelector('.zsc'); if (z && at) z.scrollTop = at; } else if (box) box.focus({ preventScroll: true });
 }
+// The exercise behind a card on screen. A new plan may have dropped it since the page was drawn; then today keeps the plan it was drawn with.
+let drawn = { list: [] };
+function cardFor(id) {
+  const find = () => listFor(date).find(x => x.id === id); let e = find();
+  if (!e && drawn.date === date && drawn.who === who && drawn.list.some(x => x.id === id) && keepPlan(me(), date, drawn.plan)) e = find();
+  return e || drawn.list.find(x => x.id === id);
+}
 function workEntry(id) {
-  const e = listFor(date, typeFor(date)).find(x => x.id === id);
+  const e = cardFor(id);
   // Keep the planned values with the entry, so later plan edits don't rewrite history.
   return editDay(date).work[id] ||= { name: e.name, planWeight: e.weight, planReps: e.reps, ...(e.per && { planPer: clone(e.per) }), sets: [], kg: {}, rp: {}, ...(e.act && { unit: 'min' }), ...(e.from && e.unit && { unit: e.unit }) };
 }
@@ -506,7 +515,7 @@ function workEntry(id) {
 // and wall sits an angle; a suggested one counts and is saved with the set.
 let autoTicked = { key: '', at: 0 };
 function autoTick(el) {
-  const { id, work } = el.dataset, i = +el.dataset.i, e = listFor(date, typeFor(date)).find(x => x.id === id);
+  const { id, work } = el.dataset, i = +el.dataset.i, e = cardFor(id);
   if (!e) return;
   const also = e.act ? '' : isHold(e.name) ? 'ang' : usesWeight(e, about(e)) && !kgAway(e, getDay(date).work[id]) ? 'kg' : '';
   // A one-leg-at-a-time set needs both legs before it ticks.
@@ -541,7 +550,7 @@ const actions = {
     for (let n = 0; n < i; n++) w.sets[n] ??= false; // no gaps, so it saves cleanly
     w.sets[i] = on;
     // Ticking an untouched set records the numbers it was showing.
-    const e = listFor(date, typeFor(date)).find(x => x.id === b.dataset.id);
+    const e = cardFor(b.dataset.id);
     if (on && !isSimple(e.id)) { for (const [k, r] of sidesOf(e.name)) { if (!e.act) (w[k] ||= {})[i] ||= suggest(e, w, k, i); (w[r] ||= {})[i] ||= e.per ? suggest(e, w, r, i) : expected(w, r, i, planned(e, 'rp')); } if (isHold(e.name)) (w.ang ||= {})[i] ||= expected(w, 'ang', i, planned(e, 'ang')); }
     // Finishing the last set moves on to the next card; anything else keeps this one open.
     openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; if (isTry(e)) openId = e.id; save(); },
@@ -617,7 +626,7 @@ document.addEventListener('input', ev => {
     save();
   }
   else if (work) {
-    const w = workEntry(id), e = listFor(date, typeFor(date)).find(x => x.id === id);
+    const w = workEntry(id), e = cardFor(id);
     (w[work] ||= {})[i] = el.value.trim(); save();
     for (const x of document.querySelectorAll(`[data-work="${work}"]`)) if (x.dataset.id === id && +x.dataset.i > +i) {
       x.placeholder = suggest(e, w, work, +x.dataset.i) || hintFor(e, work);

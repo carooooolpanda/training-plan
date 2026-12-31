@@ -81,6 +81,7 @@ function cardio(s) {
   const two = s.match(/\b(?:then|and|\+)\b\s*(.*(?:min|stretch|row|bike|treadmill).*)/i); if (two) o.note = two[1];
   if (o.incline == null) o.level = n(/level\D{0,4}(\d+)/i); return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 }
+const LEAD = /^(?:warm|cool)\w*[\s-]*(?:ups?|downs?)?\s*(?:\([^)]*\))?\s*[:\-–—.]?\s*/i;
 const isPlan = s => /week\s*\d+/i.test(s) && !/assessment|retest/i.test(s) && /program|plan|training|^week\s*\d+\W*$/i.test(s);
 const DAY = [[/^gym/i, 'Gym'], [/^home/i, 'Home'], [/^rest|^off/i, 'Rest']];
 const dayOf = (c, day, cur) => c.split(/\s*(?:\+|&|,|\/|\band\b)\s*/i).filter(Boolean).map(a => { const k = DAY.find(d => d[0].test(a)); if (k) return k[1]; if (/pilate/i.test(a) && !/mat|reformer/i.test(a)) cur.ask.push(`${day}: which pilates, Mat or Reformer?`); return 'Activity: ' + a; }).join(' + ');
@@ -93,7 +94,7 @@ function plans(bl) {
       if (/assessment|retest/i.test(s)) { cur = null; continue; }
       if (isPlan(s)) { found.push(cur = { week: +wk[1] || null, title: s, gym: [], home: [], notes: [], days: [], ask: +wk[1] ? [] : ['Which week is this?'], unread: [] }); mode = 'gym'; continue; }
       if (!cur) continue;
-      if (/^warm/i.test(s)) { cur.warmup = cardio(s); cur.warmDoc = s.replace(/^[^:]*:\s*/, ''); } else if (/^cool/i.test(s)) { cur.cooldown = cardio(s); cur.coolDoc = s.replace(/^[^:]*:\s*/, ''); }
+      if (/^warm/i.test(s)) { cur.warmup = cardio(s); cur.warmDoc = s.replace(LEAD, ''); } else if (/^cool/i.test(s)) { cur.cooldown = cardio(s); cur.coolDoc = s.replace(LEAD, ''); }
       else if (/^(at )?home/i.test(s)) mode = 'home'; else if (/^notes?\b/i.test(s)) { mode = 'notes'; const r = s.replace(/^notes?\W*/i, ''); if (r) cur.notes.push(r); }
       else if (/schedule/i.test(s)) mode = 'days'; else if (/^(gym|workout)/i.test(s)) { mode = 'gym'; const m = s.match(/\((.*)\)/); if (m) cur.gymNote = m[1]; }
       else if (mode === 'notes') cur.notes.push(s.replace(/^[#•\-*]\s*/, '')); else cur.unread.push(s);
@@ -136,6 +137,10 @@ async function pdfBlocks(pdfjs, data) {
 // A number typed in the document, as the app keeps it.
 const str = v => v == null ? '' : String(v);
 const toCardio = c => c && { type: c.type, minutes: str(c.minutes), level: str(c.level), speed: str(c.speed), incline: str(c.incline), note: c.note || '', ...(c.type === 'Other' && { name: '' }) };
+// Words the fields don't hold. If there are any, the whole line is kept as it was written.
+const tokens = s => s.toLowerCase().replace(/\b(rowing|row)\b/g, 'rower').replace(/\b(cycling|cycle|biking)\b/g, 'bike').replace(/\bstretch(es|ing)\b/g, 'stretch').replace(/(\d)\s*min(ute)?s?\b/g, '$1 min').match(/\d+(?:\.\d+)?|[a-zà-ÿ]+/g) || [];
+const FILLER = ['a', 'at', 'an', 'the', 'on', 'of', 'for', 'and', 'then', 'with', 'machine'];
+function leftOver(c, raw) { const has = tokens(cardioText(c)); return tokens(raw).filter(t => { const i = has.indexOf(t); if (i >= 0) has.splice(i, 1); return i < 0 && !FILLER.includes(t); }); }
 // Turn what was read into a plan. Exercises already in an earlier plan keep their id and name, so history carries on.
 function toPlan(f, before) {
   const known = before.flatMap(p => [...p.gym, ...p.home]), used = new Set();
@@ -155,7 +160,7 @@ function toPlan(f, before) {
   const asks = {}, doc = {}, plan = blankPlan();
   plan.gym = f.gym.map(exercise); used.clear(); plan.home = f.home.map(exercise);
   plan.notes = [...(f.gymNote ? [cap(f.gymNote) + '.'] : []), ...f.notes.map(cap)];
-  for (const [k, c, raw] of [['warmup', f.warmup, f.warmDoc], ['cooldown', f.cooldown, f.coolDoc]]) if (c) { setCardio(plan, k, { ...toCardio(c), ...(readCardio(raw)?.words && { words: raw.trim().slice(0, 500) }) }); doc[k] = raw; if (c.type === 'Other' || !c.minutes) asks[k] = 'Check this'; }
+  for (const [k, c, raw] of [['warmup', f.warmup, f.warmDoc], ['cooldown', f.cooldown, f.coolDoc]]) if (c) { const fields = toCardio(c), left = leftOver(fields, raw); if (left.length) fields.words = cap(raw).slice(0, 500); setCardio(plan, k, fields); doc[k] = raw; if (c.type === 'Other' || !c.minutes || left.some(t => /\d/.test(t))) asks[k] = 'Check this'; }
   f.days.slice(0, 7).forEach((d, i) => setParts(plan, i, d.split(' + ').slice(0, 2).map(t => {
     if (!t.startsWith('Activity: ')) return { type: t };
     const name = cap(t.slice(10)), vague = /^pilates?$/i.test(name), id = newId(); if (vague) asks[id] = 'Which pilates?';
