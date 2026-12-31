@@ -311,7 +311,7 @@ function extras(e, w, a) {
 function exerciseCard(e, d, open) {
   const w = d.work[e.id] || {}, a = about(e), n = Math.min(setsDone(w), e.sets), done = n >= e.sets, id = esc(e.id);
   const spec = isSimple(e.id) ? e.note.split('. ')[0] : done ? workLine(w) : target(e);
-  return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${id}"><button class="cardhead" data-act="card" data-id="${id}" aria-expanded="${open}"><span><b>${esc(isTry(e) ? (!open && w.tried) || 'Try something new' : e.name)}</b>${!open ? `<small>${esc(spec)}</small>` : e.reps && !isCount(e.reps) ? `<small>${esc(e.reps)}</small>` : ''}</span>${ring(n, e.sets)}</button>
+  return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${id}"><button class="cardhead" data-act="card" data-id="${id}" aria-expanded="${open}"><span><b>${esc(isTry(e) ? (!open && w.tried) || 'Try something new' : e.name)}</b>${!open ? `<small>${esc(isTry(e) ? 'Optional' : spec)}</small>` : e.reps && !isCount(e.reps) ? `<small>${esc(e.reps)}</small>` : ''}</span>${isTry(e) ? '' : ring(n, e.sets)}</button>
     ${open ? isTry(e) ? `<div class="cardbody">${tryBody(e, w, a)}${extras(e, w, a)}</div>` : `<div class="cardbody">${keptNote(e.id)}${!e.from ? picture(a, e.name) : a.photo || me().pics?.[e.id] ? photoBox(e.id, a, e.name) : addPhotoChip(e.id)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : e.note ? `<p>${esc(e.note)}</p>` : ''}
     ${facts(a)}
     ${isSimple(e.id) ? `<button class="big" data-act="set" data-id="${id}" data-i="0" aria-pressed="${done}">${tick}${done ? 'Done' : 'Mark done'}</button>` : setLog(e, w, a) + extras(e, w, a)}</div>` : ''}</li>`;
@@ -341,14 +341,16 @@ function dayCard(d, type, plan, list, count) {
 }
 function trainingPage() {
   const d = getDay(date), type = typeFor(date), plan = me().plans[weekOf(date)], list = listFor(date, type);
-  const count = list.filter(e => setsDone(d.work[e.id]) >= e.sets).length, habits = habitList(d), open = current(list, d);
-  const tabs = [['workout', plan ? type : 'Workout', list.length ? `${count}/${list.length}` : ''], ['habits', 'Daily habits', `${habits.filter(Boolean).length}/${habits.length}`]];
+  // “Try something new” is optional, so it isn’t counted and doesn’t open by itself.
+  const must = list.filter(e => !isTry(e));
+  const count = must.filter(e => setsDone(d.work[e.id]) >= e.sets).length, habits = habitList(d), open = current(must, d);
+  const tabs = [['workout', plan ? type : 'Workout', must.length ? `${count}/${must.length}` : ''], ['habits', 'Daily habits', `${habits.filter(Boolean).length}/${habits.length}`]];
   let work;
   if (!plan) work = `<section><p>There’s no plan for week ${weekOf(date)} yet.</p><button class="main" data-act="go-plan">Add the week ${weekOf(date)} plan</button></section>`;
   else if (resultsOn(date)) { const cards = resultCards(date), up = current(cards, d); work = `<ol class="stack plain">${cards.map(e => resultCard(e, e.id === up)).join('')}</ol>`; }
   else if (list.length) work = `<ol class="stack plain">${list.map(e => exerciseCard(e, d, e.id === open)).join('')}</ol>`;
   else work = `<button class="big solo" data-act="habit" data-id="sessionDone" aria-pressed="${!!d.sessionDone}">${tick}${d.sessionDone ? 'Done' : type === 'Rest' ? 'Mark rest day done' : `Mark ${esc(type)} done`}</button>`;
-  return `<div class="hero day">${weekStrip()}${dayCard(d, type, plan, list, count)}</div>
+  return `<div class="hero day">${weekStrip()}${dayCard(d, type, plan, must, count)}</div>
   <div class="sheet"><div class="subtabs" role="group" aria-label="Show">${tabs.map(([k, l, n]) => `<button data-act="sub" data-id="${k}" aria-pressed="${sub === k}">${esc(l)}${n ? ` <small>${n}</small>` : ''}</button>`).join('')}</div>
   ${sub === 'habits' ? habitCards(d) : `${work}${plan && !resultsOn(date) ? `<label class="swap">Doing something else today?<select data-day="type">${TYPES.map(t => `<option ${t === type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}`}
   ${date !== today() && today() === clampDate(today()) ? `<button class="main back" data-act="day" data-date="${today()}">Go to today</button>` : ''}</div>`;
@@ -504,7 +506,7 @@ function autoTick(el) {
   const card = el.closest('[data-card]');
   if (on && also) sides.forEach((x, n) => { card.querySelector(`[data-work="${x.key}"][data-i="${i}"]`).value = values[n]; });
   card.querySelector(`[data-act="set"][data-i="${i}"]`).setAttribute('aria-pressed', on);
-  card.querySelector('.ring').outerHTML = ring(Math.min(setsDone(w), e.sets), e.sets);
+  if (!isTry(e)) card.querySelector('.ring').outerHTML = ring(Math.min(setsDone(w), e.sets), e.sets);
   stale = true;
 }
 
@@ -524,7 +526,7 @@ const actions = {
     if (on && !isSimple(e.id)) { for (const [k, r] of sidesOf(e.name)) { (w[k] ||= {})[i] ||= expected(w, k, i, planned(e, k)); (w[r] ||= {})[i] ||= expected(w, r, i, planned(e, 'rp')); } if (isHold(e.name)) (w.ang ||= {})[i] ||= expected(w, 'ang', i, planned(e, 'ang')); }
     // Finishing the last set moves on to the next card; anything else keeps this one open.
     openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; if (isTry(e)) { openId = e.id; keepTried(); } save(); },
-  card: b => { const list = resultsOn(date) ? resultCards(date) : listFor(date, typeFor(date)); openId = current(list, getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
+  card: b => { const list = resultsOn(date) ? resultCards(date) : listFor(date, typeFor(date)); openId = current(list.filter(e => !isTry(e)), getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
   'set-add': b => changeSets(b.dataset.id, 1),
   'set-remove': b => changeSets(b.dataset.id, -1),
   kg: b => { showKg.add(b.dataset.id); openId = b.dataset.id; },
