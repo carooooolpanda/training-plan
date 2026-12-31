@@ -118,13 +118,13 @@ function readCardio(text) {
 }
 // Written warm ups keep their words when only a number changes: the number is changed inside the words, but only if it is
 // clear which one. “5-10 min”, “2 x 5 min” or two times in one text are left alone.
-const NUM = '(\\d+(?:\\.\\d+)?)(?![\\d.,]*\\d|\\s*[-–x×]\\s*\\d)', IN_WORDS = { minutes: '(^|[^\\d.,])' + NUM + '(?=\\s*min)', incline: '(incline\\D{0,10})' + NUM, speed: '(speed\\D{0,6})' + NUM, level: '(level\\D{0,4})' + NUM };
+const NUM = '(\\d+(?:\\.\\d+)?)(?![\\d.,]*\\d|\\s*(?:[-–x×/,&]|to|or|and)\\s*\\d)', IN_WORDS = { minutes: '(^|[^\\d.,])' + NUM + '(?=\\s*min)', incline: '(incline\\D{0,10})' + NUM, speed: '(speed\\D{0,6})' + NUM, level: '(level\\D{0,4})' + NUM };
 function newWords(was, c) {
   if (!was.words || c.type !== was.type || (c.name || '') !== (was.name || '')) return '';
   let text = was.words;
   for (const k of Object.keys(IN_WORDS)) if ((c[k] || '') !== (was[k] || '')) {
     const all = [...text.matchAll(new RegExp(IN_WORDS[k], 'gi'))], [hit] = all;
-    if (!num(c[k]) || all.length !== 1 || hit[2] !== was[k] || /\d\s*(?:[-–x×]|to|or)\s*$/i.test(text.slice(0, hit.index) + hit[1])) return '';
+    if (!num(c[k]) || all.length !== 1 || hit[2] !== was[k] || /\d\s*(?:[-–x×/,&]|to|or|and)\s*$/i.test(text.slice(0, hit.index) + hit[1])) return '';
     text = text.slice(0, hit.index) + hit[1] + c[k] + text.slice(hit.index + hit[0].length);
   }
   return text;

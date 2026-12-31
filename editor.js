@@ -138,7 +138,7 @@ function editorPage() {
   if (ed.step === 'check') return checkPage();
   const n = askCount(), name = esc(edName()), changed = !!ed.base;
   const small = ed.doc ? `From your document${n ? `. ${plural(n, 'thing')} to check` : '. All checked'}` : ed.owner ? changed ? `${name} has the plan already` : `Draft saved. ${name} can’t see it yet` : changed ? planFrom(ed.week) : 'Draft saved on this phone';
-  const go = ed.owner ? changed ? 'Send changes' : 'Check plan' : changed ? 'Save changes' : 'Save plan';
+  const go = ed.owner ? changed && !ed.also ? 'Send changes' : 'Check plan' : changed ? 'Save changes' : 'Save plan';
   return `${slimTop(`${changed ? 'Edit ' : ''}Week ${ed.week}${changed ? '' : ' plan'}`, small, 'ed-close')}<div class="sheet">${inEd(editorBody)}</div>
     <div class="sendbar"><button class="main" data-act="ed-go" ${ed.busy ? 'disabled' : ''}>${ed.busy ? 'Sending…' : go}</button></div>${undone ? `<div class="x-u" role="status"><span>${esc(undone.name)} removed</span><button class="undo" data-act="ed-undo">Undo</button></div>` : ''}${popup()}`;
 }
@@ -148,7 +148,9 @@ const planFrom = week => { const by = me().sent?.[week]?.by; return by ? `From $
 // They keep their own weights. Of the plan only names, numbers and days are copied: anything typed freely was written for
 // one person and can say something private.
 const onlyNumber = v => { const n = num(v); return n == null ? '' : String(n); };
-const onlyReps = (v, name) => /^\s*(max|as many)/i.test(v) ? isTimed(name) ? 'Max time' : 'Max reps' : /^\s*(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+)?)/.exec(String(v ?? ''))?.[1] || '';
+// “8-12”, “30 sec”: the number at the start, and the unit only if it comes straight after it.
+const REPS = /^\s*(\d+(?:\.\d+)?)(?:\s*(?:[-–]|to)\s*(\d+(?:\.\d+)?))?(?![\d.]|\s*[x×*]\s*\d)(?:\s*(s|min)(?:ecs?|econds?|s|utes?)?\b)?/i;
+const onlyReps = (v, name) => { if (/^\s*(max|as many)/i.test(v)) return isTimed(name) ? 'Max time' : 'Max reps'; const m = REPS.exec(String(v ?? '')); return !m ? '' : m[2] ? `${m[1]}-${m[2]}` : m[1]; };
 function planForMe(plan) {
   const past = Object.keys(me().plans).map(Number).sort((a, b) => b - a).map(n => me().plans[n]), own = past.flatMap(p => [...p.gym, ...p.home]).filter(e => !isTry(e)), out = blankPlan();
   for (const kind of ['gym', 'home']) {
@@ -158,7 +160,7 @@ function planForMe(plan) {
       const mine = own.find(x => !used.has(x.id) && x.name.trim().toLowerCase() === e.name.trim().toLowerCase()), was = mine ? setsOf(mine) : [];
       const id = mine ? mine.id : newId(), rest = restOf(e); used.add(id);
       const x = { id, name: mine ? mine.name : e.name, weight: '', reps: '', sets: 1, note: mine ? noteOf(mine) : '' };
-      if (rest != null) x.rest = rest; const written = /\d\s*(s|min)(?:ec(?:ond)?s?|ute?s?|s)?\b/i.exec(e.reps)?.[1].toLowerCase(), unit = ['reps', 'sec', 'min'].includes(e.unit) ? e.unit : written && (written === 's' ? 'sec' : 'min'); // “30 sec” stays seconds
+      if (rest != null) x.rest = rest; const written = REPS.exec(String(e.reps ?? ''))?.[3]?.toLowerCase(), unit = ['reps', 'sec', 'min'].includes(e.unit) ? e.unit : written && (written === 's' ? 'sec' : 'min'); // “30 sec” stays seconds
       if (unit) x.unit = unit; for (const k of ['equipment', 'muscles']) if (mine?.[k]) x[k] = mine[k];
       packSets(x, setsOf(e).map((s, i) => ({ weight: String((was[i] || was.at(-1))?.weight ?? ''), reps: onlyReps(s.reps, e.name) })));
       return x;
