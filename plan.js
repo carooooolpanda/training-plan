@@ -86,9 +86,10 @@ const noteOf = e => e.rest != null ? e.note || '' : cap((e.note || '').replace(R
 const restText = n => n == null ? '' : n === 0 ? 'No rest' : n % 60 ? `Rest ${n} sec` : `Rest ${n / 60} min`;
 const adviceOf = e => [restText(restOf(e)), noteOf(e)].filter(Boolean).join('. ');
 
-// Warm up and cool down in words, and back again.
+// Warm up and cool down in words, and back again. Words that don't fit the fields are kept whole, as `words`.
 function cardioText(c) {
   if (!c) return '';
+  if (c.words) return c.words;
   const spec = [c.type === 'Other' ? c.name || 'Your choice' : c.type, num(c.minutes) && `${c.minutes} min`, c.level && `level ${c.level}`, c.speed && `speed ${c.speed}`, c.incline && `incline ${c.incline}`].filter(Boolean).join(', ');
   return c.note ? `${spec}. ${c.note}` : spec;
 }
@@ -99,6 +100,8 @@ function readCardio(text) {
   const c = { type, minutes: get(/(\d+(?:\.\d+)?)\s*min/i), incline: get(/incline\D{0,10}(\d+(?:\.\d+)?)/i), speed: get(/speed\D{0,6}(\d+(?:\.\d+)?)/i), note: (rest || '').replace(/\.$/, '') };
   c.level = c.incline ? '' : get(/level\D{0,4}(\d+)/i);
   if (type === 'Other') c.name = cap(first.replace(/[,(]?\s*\d+(\.\d+)?\s*min.*/i, '').replace(/\s+for$/i, '').trim()).slice(0, 40);
+  const plain = s => s.toLowerCase().replace(/[\s.,;]+/g, ' ').trim();
+  if (plain(cardioText(c)) !== plain(text)) c.words = text.trim();
   return c;
 }
 const cardioOf = (plan, k) => (k === 'warmup' ? plan.warm : plan.cool) || readCardio(plan[k]);
@@ -138,18 +141,22 @@ function exerciseDiff(a, b) {
   if (+a.sets !== +b.sets) add(setsText(a), setsText(b), +b.sets > +a.sets ? 'More sets' : 'Fewer sets', +b.sets > +a.sets);
   if ((restOf(a) ?? '') !== (restOf(b) ?? '')) add(restText(restOf(a)) || 'No rest time', (restText(restOf(b)) || 'no rest time').toLowerCase(), (restOf(b) || 0) > (restOf(a) || 0) ? 'More rest' : 'Less rest');
   if (noteOf(a) !== noteOf(b)) add('', noteOf(b) || 'Note removed', 'Note');
+  for (const k of ['equipment', 'muscles']) if ((a[k] || '') !== (b[k] || '')) add('', b[k] ? `${cap(k)}: ${b[k]}` : `${cap(k)} removed`, 'Details');
   return out;
 }
 const dayText = (plan, i) => partsOf(plan, i).map(p => p.type === 'Activity' ? p.name || 'Activity' : p.type).join(' + ') || 'Rest';
+const titleOf = e => isTry(e) ? 'Try something new' : e.name;
 function planDiff(a, b) {
   const out = []; if (!a || !b) return out;
   for (const k of ['gym', 'home']) {
     const was = new Map(a[k].map(e => [e.id, e])), now = new Set(b[k].map(e => e.id));
     for (const e of b[k]) {
-      if (!was.has(e.id)) { if (!isTry(e)) out.push({ id: e.id, k, name: e.name, from: '', to: planLines(e).filter(Boolean).join(', '), tag: 'New', up: true }); continue; }
-      const d = exerciseDiff(was.get(e.id), e); if (d.length && !isTry(e)) out.push({ id: e.id, k, name: e.name, from: d[0].from, to: d[0].to, more: d.slice(1), tag: d[0].tag, up: d[0].up });
+      if (!was.has(e.id)) { out.push({ id: e.id, k, name: titleOf(e), from: '', to: planLines(e).filter(Boolean).join(', '), tag: 'New', up: true }); continue; }
+      const d = exerciseDiff(was.get(e.id), e).filter(x => !isTry(e) || x.tag === 'Note'); if (d.length) out.push({ id: e.id, k, name: titleOf(e), from: d[0].from, to: d[0].to, more: d.slice(1), tag: d[0].tag, up: d[0].up });
     }
-    for (const e of a[k]) if (!now.has(e.id) && !isTry(e)) out.push({ id: e.id, k, name: e.name, from: planLines(e)[0], to: 'removed', tag: 'Removed' });
+    for (const e of a[k]) if (!now.has(e.id)) out.push({ id: e.id, k, name: titleOf(e), from: planLines(e)[0], to: 'removed', tag: 'Removed' });
+    const order = (p, other) => p[k].map(e => e.id).filter(id => other[k].some(e => e.id === id));
+    if (!same(order(a, b), order(b, a))) out.push({ id: k + '-order', k, name: `${cap(k)} order`, from: '', to: 'New order', tag: 'Moved' });
   }
   for (const [k, name] of [['warmup', 'Warm up'], ['cooldown', 'Cool down']]) {
     const x = cardioText(cardioOf(a, k)), y = cardioText(cardioOf(b, k)); if (x !== y) out.push({ id: k, k, name, from: x || 'None', to: y || 'none', tag: 'Changed' });

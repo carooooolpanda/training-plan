@@ -22,7 +22,7 @@ function merge(base, mine, theirs) {
   if (base === undefined && theirs !== undefined && (mine === '' || mine === false || mine === null)) return theirs;
   // Set ticks and the weekly schedule are merged position by position.
   const flags = a => Array.isArray(a) && a.every(x => x === true || x === false || x === null);
-  const week = a => Array.isArray(a) && a.length === 7 && a.every(x => TYPES.includes(x));
+  const week = a => Array.isArray(a) && a.length === 7 && a.every(x => x in KINDS || x === 'Pilates');
   if ((flags(mine) && flags(theirs)) || (week(mine) && week(theirs) && week(base))) {
     const b = Array.isArray(base) ? base : [], blank = flags(mine) ? false : '';
     return Array.from({ length: Math.max(mine.length, theirs.length) }, (_, i) => merge(b[i] ?? blank, mine[i] ?? blank, theirs[i] ?? blank));

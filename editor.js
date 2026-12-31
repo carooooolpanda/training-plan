@@ -97,7 +97,7 @@ function lastDone(e) {
   return range('kg') ? `${range('kg')} kg` : range('rp') ? `${range('rp')} ${unitOf({ name: e.name, unit: w.unit || e.unit })}` : '';
 }
 const planRow = (act, id, kind, name, small, [big, under], cls = '', askText = '') => `<button class="w-r" data-act="${act}" data-id="${esc(id)}" data-i="${kind}"><span class="v-n"><b>${esc(name)}</b>${small ? `<small>${esc(small)}</small>` : ''}</span><span class="w-4 ${askText ? 'ask' : cls}"><b>${esc(big)}</b>${askText || under ? `<small>${esc(askText || under)}</small>` : ''}</span></button>`;
-const nameOf = e => isTry(e) ? 'Try something new' : e.name;
+const nameOf = titleOf;
 // Changes are only marked against a plan this one started from.
 const marked = () => ed.base || ed.from ? against() : null;
 function workoutBody(kind) {
@@ -169,8 +169,12 @@ const goalWords = (x, sets) => x ? isMax(x.reps) ? `Plan max ${isTimed(x.name) ?
 
 function openExercise(kind, id) {
   const e = clone(ed.plan[kind].find(x => x.id === id)); if (!e) return;
-  pop = { k: 'ex', kind, id, e, tab: 'plan', sets: setsOf(e).map(s => ({ ...s })), split: !!e.per, at: e.per ? e.sets - 1 : -1, rest: restOf(e), note: noteOf(e), hw: null };
+  pop = { k: 'ex', kind, id, e, tab: 'plan', sets: setsOf(e).map(s => ({ ...s })), split: !!e.per, at: e.per ? e.sets - 1 : -1, rest: restOf(e), note: noteOf(e), name: e.name, equipment: e.equipment || '', muscles: e.muscles || '', hw: null };
+  pop.was = clone({ sets: pop.sets, rest: pop.rest, note: pop.note });
 }
+// Name, equipment and muscles: your own plan only, and out of the way until you ask for them.
+const detail = (k, label, hint, max) => `<label class="q-nm">${label}<input data-pop="${k}" maxlength="${max}" value="${esc(pop[k])}" placeholder="${esc(hint)}"></label>`;
+const detailsBox = a => ed.owner ? '' : pop.more ? `<section class="q">${detail('name', 'Name', pop.e.name, 60)}${detail('equipment', 'Equipment', a.equipment, 100)}${detail('muscles', 'Muscles', a.main.join(', '), 200)}</section>` : `<button class="second q-add zo" data-act="ex-more-about">Change name or equipment</button>`;
 function exercisePop() {
   const { e, sets, split, at, tab } = pop, a = about(e), sided = isSided(e.name), unit = unitOf(e), word = { reps: 'Reps', sec: 'Seconds', min: 'Minutes' }[unit];
   const pic = `<span class="thumb">${picture(a, e.name)}</span>`, kg = usesWeight(e, a), max = isMax(sets[0].reps);
@@ -179,7 +183,7 @@ function exercisePop() {
   const line = s => `${kg && s.weight ? `${kgWords(e, s.weight)}${sided ? '' : ' kg'} × ` : ''}${isMax(s.reps) ? 'max' : s.reps || '–'}${kg && s.weight ? '' : ' ' + unit}`;
   const choose = !sets.some(s => s.weight) || max ? `<div class="q-pick" role="group" aria-label="${word}"><button class="${max ? '' : 'on'}" data-act="ex-max" data-i="0" aria-pressed="${!max}">Set ${unit === 'reps' ? 'reps' : 'time'}</button><button class="${max ? 'on' : ''}" data-act="ex-max" data-i="1" aria-pressed="${max}">Max ${unit === 'reps' ? 'reps' : 'time'}</button></div>` : '';
   const plan = isTry(e) ? `<div class="zsc"><section class="q"><p>${esc(edNameMaybe())} can pick anything they like and add it to their own list.</p></section>${noteBox()}</div>` : `<div class="zsc"><section class="q">${split ? `${sets.map((s, i) => i === at ? `<div class="q-op"><div class="q-oh"><b>Set ${i + 1}</b>${sets.length > 1 ? `<button class="q-rm" data-act="ex-unset" data-i="${i}">Remove set</button>` : ''}</div>${fields(i)}</div>` : `<button class="q-cl" data-act="ex-at" data-i="${i}"><b>Set ${i + 1}</b><span>${esc(line(s))}</span>${arrow(G.down)}</button>`).join('')}<div class="q-two"><button class="second q-add" data-act="ex-more" ${sets.length > 9 ? 'disabled' : ''}>${arrow(G.plus)}Add set</button><button class="second q-add" data-act="ex-same">Make all the same</button></div>`
-    : `${choose}${fields(0)}${step('sets', 'Sets', sets.length)}${max && !kg ? '' : '<button class="second q-add" data-act="ex-split">Make sets different</button>'}`}</section><section class="q">${step('rest', 'Rest (sec)', pop.rest)}</section>${noteBox()}</div>`;
+    : `${choose}${fields(0)}${step('sets', 'Sets', sets.length)}${max && !kg ? '' : '<button class="second q-add" data-act="ex-split">Make sets different</button>'}`}</section><section class="q">${step('rest', 'Rest (sec)', pop.rest)}</section>${noteBox()}${detailsBox(a)}</div>`;
   const story = exerciseWeeks(e.id, e.name);
   return shell(`${popHead(esc(nameOf(e)), '', pic)}${isTry(e) || !story.length ? '' : `<div class="q-seg" role="group"><button class="${tab === 'plan' ? 'on' : ''}" data-act="ex-tab" data-id="plan" aria-pressed="${tab === 'plan'}">Week ${ed.week} plan</button><button class="${tab === 'plan' ? '' : 'on'}" data-act="ex-tab" data-id="history" aria-pressed="${tab !== 'plan'}">History</button></div>`}
     ${tab === 'plan' ? plan : `<div class="zsc">${chart(e, story)}${weekTable(e, story)}</div>`}${endBar(true)}`, 'fx');
@@ -300,12 +304,17 @@ function stepBy(key, by) {
 function savePop() {
   const p = pop;
   if (p.k === 'ex') {
-    const list = ed.plan[p.kind], e = list.find(x => x.id === p.id); if (!isTry(e)) { packSets(e, p.sets); if (p.rest == null) delete e.rest; else e.rest = p.rest; }
-    e.note = (p.note || '').trim(); delete ed.asks[p.id];
-  } else if (p.k === 'cardio') { const c = { ...p.c, note: (p.note || '').trim() }; for (const k of ['level', 'speed', 'incline']) if (!CARDIO[c.type].includes(k)) c[k] = ''; setCardio(ed.plan, p.id, c); delete ed.asks[p.id]; }
+    // Only what was changed here is written. The rest stays exactly as it was stored.
+    const e = ed.plan[p.kind].find(x => x.id === p.id);
+    if (!isTry(e) && !same(p.sets, p.was.sets)) packSets(e, p.sets);
+    if (p.rest !== p.was.rest || p.note !== p.was.note) { e.note = (p.note || '').trim(); if (!isTry(e)) { if (p.rest == null) delete e.rest; else e.rest = p.rest; } }
+    if (p.name.trim()) e.name = p.name === e.name ? e.name : p.name.trim();
+    for (const k of ['equipment', 'muscles']) if (p[k] !== (e[k] || '')) { if (p[k].trim()) e[k] = p[k].trim(); else delete e[k]; }
+    delete ed.asks[p.id];
+  } else if (p.k === 'cardio') { delete ed.asks[p.id]; if (same({ c: p.c, note: p.note }, p.was)) { pop = null; keepDraft(); return; } const c = { ...p.c, note: (p.note || '').trim() }; delete c.words; for (const k of ['level', 'speed', 'incline']) if (!CARDIO[c.type].includes(k)) c[k] = ''; setCardio(ed.plan, p.id, c); }
   else if (p.k === 'days') { p.days.forEach((parts, i) => { if (!doneDays().includes(i)) setPartsMaybe(i, parts.filter(x => x.type)); }); for (const id of Object.keys(ed.asks)) if (id === 'days' || (!actsOf(ed.plan).some(a => a.id === id) && !/^(warmup|cooldown)$/.test(id) && !planHas(id))) delete ed.asks[id]; }
-  else if (p.k === 'act') { const parts = partsOf(ed.plan, p.i); Object.assign(parts[p.n], { minutes: p.minutes, note: (p.note || '').trim() }); delete parts[p.n].old; setParts(ed.plan, p.i, parts); }
-  else if (p.k === 'note') ed.plan.notes = p.note.split('\n').map(x => x.trim()).filter(Boolean);
+  else if (p.k === 'act') { const parts = partsOf(ed.plan, p.i), a = parts[p.n]; if (p.minutes === (a.minutes || '') && p.note === (a.note || '')) { pop = null; keepDraft(); return; } Object.assign(a, { minutes: p.minutes, note: (p.note || '').trim() }); delete parts[p.n].old; setParts(ed.plan, p.i, parts); }
+  else if (p.k === 'note' && p.note !== ed.plan.notes.join('\n')) ed.plan.notes = p.note.split('\n').map(x => x.trim()).filter(Boolean);
   else if (p.k === 'order') ed.plan[p.kind] = p.list;
   pop = null; keepDraft();
 }
@@ -314,8 +323,8 @@ const setPartsMaybe = (i, parts) => { if (!parts.length) { ed.plan.schedule[i] =
 function removePop() {
   const p = pop;
   if (p.k === 'ex') { const list = ed.plan[p.kind], at = list.findIndex(x => x.id === p.id), [e] = list.splice(at, 1), ask = ed.asks[p.id]; delete ed.asks[p.id]; undone = { name: nameOf(e), back: () => { ed.plan[p.kind].splice(at, 0, e); if (ask) ed.asks[p.id] = ask; } }; }
-  else if (p.k === 'cardio') { const k = p.id, was = clone(cardioOf(ed.plan, k)); delete ed.plan[k === 'warmup' ? 'warm' : 'cool']; ed.plan[k] = ''; delete ed.asks[k]; undone = { name: k === 'warmup' ? 'Warm up' : 'Cool down', back: () => setCardio(ed.plan, k, was) }; }
-  else if (p.k === 'act') { const parts = partsOf(ed.plan, p.i), was = clone(parts), [a] = parts.splice(p.n, 1); setParts(ed.plan, p.i, parts); undone = { name: a.name, back: () => setParts(ed.plan, p.i, was) }; }
+  else if (p.k === 'cardio') { const k = p.id, fields = k === 'warmup' ? 'warm' : 'cool', was = clone({ words: ed.plan[k], c: ed.plan[fields] ?? null }); delete ed.plan[fields]; ed.plan[k] = ''; delete ed.asks[k]; undone = { name: k === 'warmup' ? 'Warm up' : 'Cool down', back: () => { ed.plan[k] = was.words; if (was.c) ed.plan[fields] = was.c; } }; }
+  else if (p.k === 'act') { const { schedule, acts, also } = clone(ed.plan), parts = partsOf(ed.plan, p.i), [a] = parts.splice(p.n, 1); setParts(ed.plan, p.i, parts); undone = { name: a.name, back: () => Object.assign(ed.plan, { schedule, acts, also }) }; }
   pop = null; keepDraft();
 }
 const evenPlan = plan => { const p = clone(plan); p.acts ||= []; p.also ||= []; p.schedule = p.schedule.map(t => t || 'Rest'); for (const e of [...p.gym, ...p.home]) { e.sets = Math.min(10, Math.max(1, parseInt(e.sets) || 1)); for (const k of ['weight', 'reps', 'note']) e[k] = String(e[k] ?? ''); } return p; };
@@ -336,9 +345,11 @@ async function sendPlan() {
   }
   render();
 }
+// Why you changed it goes with the version you changed. An older reason is kept, but no longer shown as the reason.
+const whyOf = n => { const w = me().why?.[n]; return typeof w === 'string' ? w : w && w.at === me().sent?.[n]?.at ? String(w.text ?? '') : ''; };
 function saveOwn(why = '') {
-  const { week, mixed } = ed, plan = readyPlan(), sent = me().sent?.[week];
-  putPlan(week, plan); if (sent && why.trim()) (me().why ||= {})[week] = why.trim().slice(0, 500);
+  const { week, mixed } = ed, plan = readyPlan(), sent = me().sent?.[week], text = why.trim().slice(0, 500), was = me().why?.[week];
+  putPlan(week, plan); if (sent && (text || was)) (me().why ||= {})[week] = text ? { text, at: sent.at } : { text: typeof was === 'string' ? was : was.text, at: '' };
   dropDraft(null, week); ed = pop = null; openId = undefined; toTop = true; save(); say(`Week ${week} saved.${mixed ? sent?.by ? ` ${sent.by}’s changes are in it too.` : ' The changes from your other device are in it too.' : ''}`);
 }
 async function importDocument(file) {
@@ -369,7 +380,7 @@ const editorActions = {
   'ed-close': () => { closeEdit(); }, 'ed-back': () => { ed.step = 'plan'; pop = null; toTop = true; },
   'ed-drawer': b => { const k = b.dataset.id; ed.open[k] = !ed.open[k]; undone = null; },
   'ed-ex': b => { undone = null; if (b.dataset.i) openExercise(b.dataset.i, b.dataset.id); },
-  'ed-cardio': b => { undone = null; const c = cardioOf(ed.plan, b.dataset.id) || { type: b.dataset.id === 'warmup' ? 'Rower' : 'Treadmill', minutes: '5' }; pop = { k: 'cardio', id: b.dataset.id, c: { ...c }, note: c.note || '' }; },
+  'ed-cardio': b => { undone = null; const c = cardioOf(ed.plan, b.dataset.id), start = c || { type: b.dataset.id === 'warmup' ? 'Rower' : 'Treadmill', minutes: '5' }; pop = { k: 'cardio', id: b.dataset.id, c: { ...start }, note: start.words || start.note || '' }; if (c) pop.was = clone({ c: pop.c, note: pop.note }); },
   'ed-act': b => { undone = null; const [i, n] = b.dataset.id.split('-').map(Number); openAct(i, n); },
   'ed-days': () => { undone = null; pop = { k: 'days', days: DAYS.map((_, i) => clone(partsOf(ed.plan, i))), sel: null }; },
   'ed-note': () => { undone = null; pop = { k: 'note', note: ed.plan.notes.join('\n') }; },
@@ -389,9 +400,9 @@ const editorActions = {
     const n = askCount();
     if (n) { say(`${n === 1 ? 'One yellow box still needs' : `${n} yellow boxes still need`} a check first.`); ed.open.Gym = ed.open.Home = ed.open.Activities = true; setTimeout(() => document.querySelector('.w-4.ask, .askt')?.scrollIntoView({ block: 'center' })); return; }
     const empty = !ed.plan.gym.length && !ed.plan.home.length && !actsOf(ed.plan).length; if (empty) { say('Add an exercise or an activity first.'); scrollTo(0, 0); return; }
-    if (!ed.owner) { const sent = me().sent?.[ed.week], list = planDiff(ed.base, readyPlan()); if (ed.base && !list.length) { dropDraft(null, ed.week); closeEdit(); return; } if (sent && ed.base) pop = { k: 'why', by: sent.by || 'Your trainer', list, note: me().why?.[ed.week] || '' }; else saveOwn(); return; }
+    if (!ed.owner) { const sent = me().sent?.[ed.week], list = planDiff(ed.base, readyPlan()); if (ed.base && same(evenPlan(ed.base), readyPlan())) { dropDraft(null, ed.week); closeEdit(); return; } if (sent && ed.base) pop = { k: 'why', by: sent.by || 'Your trainer', list, note: wasChanged(ed.week).length ? whyOf(ed.week) : '' }; else saveOwn(); return; }
     const odd = inEd(() => oddJumps(against(), ed.plan)).some(o => !ed.okay.includes(o.id + o.to));
-    if (ed.base && !inEd(() => planDiff(ed.base, readyPlan())).length) { say('Nothing has changed yet.'); scrollTo(0, 0); return; }
+    if (ed.base && same(evenPlan(ed.base), readyPlan())) { say('Nothing has changed yet.'); scrollTo(0, 0); return; }
     if (ed.base && !odd) { sendPlan(); return; }
     ed.step = 'check'; toTop = true;
   },
@@ -405,7 +416,7 @@ const editorActions = {
   pick: b => { picking.at = +b.dataset.i; }, 'pick-close': () => { picking = null; toTop = true; }, 'pick-use': () => { useFound(picking.owner, picking.week, picking.found[picking.at]); },
   'pop-close': () => { pop = pop?.back || null; }, 'pop-save': () => { inEd(savePop); }, 'pop-remove': () => { inEd(removePop); },
   st: b => { stepBy(b.dataset.id, +b.dataset.i); },
-  'ex-tab': b => { pop.tab = b.dataset.id; }, hw: b => { pop.hw = +b.dataset.i; },
+  'ex-tab': b => { pop.tab = b.dataset.id; }, 'ex-more-about': () => { pop.more = true; }, hw: b => { pop.hw = +b.dataset.i; },
   'ex-max': b => { const max = b.dataset.i === '1'; pop.sets.forEach(s => { s.reps = max ? isTimed(pop.e.name) ? 'Max time' : 'Max reps' : isMax(s.reps) ? isTimed(pop.e.name) ? '30' : '10' : s.reps; }); if (max) pop.split = false; },
   'ex-split': () => { pop.split = true; pop.at = pop.sets.length - 1; }, 'ex-same': () => { const s = pop.sets[Math.max(0, pop.at)]; pop.sets = pop.sets.map(() => ({ ...s })); pop.split = false; },
   'ex-at': b => { pop.at = +b.dataset.i; }, 'ex-more': () => { pop.sets.push({ ...pop.sets.at(-1) }); pop.at = pop.sets.length - 1; }, 'ex-unset': b => { pop.sets.splice(+b.dataset.i, 1); pop.at = Math.min(pop.at, pop.sets.length - 1); },
@@ -427,7 +438,7 @@ const editorActions = {
 document.addEventListener('input', ev => {
   const { st, pop: k } = ev.target.dataset; if (!pop) return;
   if (st) setStep(st, ev.target.value.trim());
-  else if (k === 'name') pop.c.name = ev.target.value;
+  else if (k === 'name' && pop.k === 'cardio') pop.c.name = ev.target.value;
   else if (k) { pop[k] = ev.target.value; if (k === 'q') { pop.other = ''; const add = document.getElementById('add-list'); if (add) add.innerHTML = inEd(addList); else document.getElementById('act-list').innerHTML = new DOMParser().parseFromString(inEd(activityPop), 'text/html').getElementById('act-list').innerHTML; } }
 });
 document.addEventListener('change', ev => { const w = ev.target.dataset.doc; if (w && ev.target.files[0]) { picking = { owner: ev.target.dataset.owner || null, week: +w }; importDocument(ev.target.files[0]); } });
