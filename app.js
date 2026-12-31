@@ -205,13 +205,20 @@ function setLog(e, w, a) {
 // The workout is a stack of cards with one open: the one you picked, or else the first unfinished one.
 let openId;
 const current = (list, d) => openId !== undefined ? openId : list.find(e => setsDone(d.work[e.id]) < e.sets)?.id;
+// A short note of your own on an exercise. It stays with the exercise until you change it.
+let memoOpen = '';
+function memo(id) {
+  const text = me().memos?.[id] || '', at = `data-id="${esc(id)}"`;
+  if (memoOpen === id) return `<textarea class="memo" data-memo="${esc(id)}" rows="3" maxlength="500" aria-label="Note">${esc(text)}</textarea>`;
+  return text ? `<button class="memo" data-act="memo" ${at}>${esc(text)}</button>` : `<button class="memo add" data-act="memo" ${at}>+ Note</button>`;
+}
 function exerciseCard(e, d, open) {
   const w = d.work[e.id] || {}, a = about(e), n = Math.min(setsDone(w), e.sets), done = n >= e.sets, id = esc(e.id);
   const spec = isSimple(e.id) ? e.note.split('. ')[0] : done ? workLine(w) : target(e);
   return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${id}"><button class="cardhead" data-act="card" data-id="${id}" aria-expanded="${open}"><span><b>${esc(e.name)}</b><small>${esc(spec)}</small></span>${ring(n, e.sets)}</button>
     ${open ? `<div class="cardbody">${picture(a, e.name)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : e.note ? `<p>${esc(e.note)}</p>` : ''}
     ${facts(a)}
-    ${isSimple(e.id) ? `<button class="big" data-act="set" data-id="${id}" data-i="0" aria-pressed="${done}">${tick}${done ? 'Done' : 'Mark done'}</button>` : setLog(e, w, a)}</div>` : ''}</li>`;
+    ${isSimple(e.id) ? `<button class="big" data-act="set" data-id="${id}" data-i="0" aria-pressed="${done}">${tick}${done ? 'Done' : 'Mark done'}</button>` : setLog(e, w, a) + memo(e.id)}</div>` : ''}</li>`;
 }
 
 const habitList = d => [+d.steps >= state.program.stepGoal, d.water, d.protein, !!(d.after || '').trim()];
@@ -417,6 +424,7 @@ const actions = {
     // Finishing the last set moves on to the next card; anything else keeps this one open.
     openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; save(); },
   card: b => { const list = resultsOn(date) ? resultCards(date) : listFor(date, typeFor(date)); openId = current(list, getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
+  memo: b => { memoOpen = b.dataset.id; },
   mood: b => { const d = editDay(date); d.mood = d.mood === b.dataset.id ? '' : b.dataset.id; save(); }, // tap again to clear
   sub: b => { sub = b.dataset.id; },
   habit: b => { const d = editDay(date); d[b.dataset.id] = !d[b.dataset.id]; save(); },
@@ -471,6 +479,7 @@ document.addEventListener('click', ev => {
   const { act, id, i, date: dt, tab: tb } = b.dataset;
   const was = document.querySelector('.sheetcard.open')?.dataset.card, face0 = document.querySelector('.daycard .face')?.getAttribute('class');
   actions[act](b); render(); animate(act, b, was, face0);
+  if (act === 'memo') { const t = document.querySelector('textarea.memo'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
   // Rendering replaces the buttons, so put keyboard focus back where it was.
   const again = [...document.querySelectorAll(`[data-act="${act}"]`)].find(x => x.dataset.id === id && x.dataset.i === i && x.dataset.date === dt && x.dataset.tab === tb && !x.closest('[hidden]'));
   again?.focus({ preventScroll: true });
@@ -478,8 +487,13 @@ document.addEventListener('click', ev => {
 });
 
 document.addEventListener('input', ev => {
-  const el = ev.target, { work, day, edit, id, i, k } = el.dataset;
-  if (work) {
+  const el = ev.target, { work, day, edit, id, i, k, memo } = el.dataset;
+  if (memo) {
+    const all = me().memos ||= {};
+    if (el.value.trim()) all[memo] = el.value.trim(); else delete all[memo];
+    save();
+  }
+  else if (work) {
     const w = workEntry(id), e = listFor(date, typeFor(date)).find(x => x.id === id);
     (w[work] ||= {})[i] = el.value.trim(); save();
     for (const x of document.querySelectorAll(`[data-work="${work}"]`)) if (x.dataset.id === id && +x.dataset.i > +i) {
@@ -527,6 +541,8 @@ document.addEventListener('submit', async ev => {
   me().todos.push({ id: newId(), text, due: f.get('due'), done: false }); save(); render();
   document.querySelector('#todo-form input').focus({ preventScroll: true });
 });
+// Closing the note swaps just that box, so a tap on something else still lands.
+document.addEventListener('focusout', ev => { const id = ev.target.dataset?.memo; if (id && ev.target.isConnected) { memoOpen = ''; ev.target.outerHTML = memo(id); } });
 document.addEventListener('toggle', ev => { const k = ev.target.dataset?.key; if (k) openRows[ev.target.open ? 'add' : 'delete'](k); }, true);
 addEventListener('beforeunload', ev => { if (editing) ev.preventDefault(); });
 document.addEventListener('focusout', () => setTimeout(() => { if (stale && !editing && !document.activeElement?.matches('main input, main textarea, main select')) render(); }));
