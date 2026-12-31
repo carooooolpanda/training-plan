@@ -148,9 +148,14 @@ const planFrom = week => { const by = me().sent?.[week]?.by; return by ? `From $
 // They keep their own weights. Of the plan only names, numbers and days are copied: anything typed freely was written for
 // one person and can say something private.
 const onlyNumber = v => { const n = num(v); return n == null ? '' : String(n); };
-// “8-12”, “30 sec”: the number at the start, and the unit only if it comes straight after it.
-const REPS = /^\s*(\d+(?:\.\d+)?)(?:\s*(?:[-–]|to)\s*(\d+(?:\.\d+)?))?(?![\d.]|\s*[x×*]\s*\d)(?:\s*(s|min)(?:ecs?|econds?|s|utes?)?\b)?/i;
-const onlyReps = (v, name) => { if (/^\s*(max|as many)/i.test(v)) return isTimed(name) ? 'Max time' : 'Max reps'; const m = REPS.exec(String(v ?? '')); return !m ? '' : m[2] ? `${m[1]}-${m[2]}` : m[1]; };
+// “8-12”, “30 sec”: the number at the start, and the unit only if it comes straight after it. If more numbers belong to it,
+// as in “3 x 10”, “3 sets of 10” or “1:30”, it is left blank for the trainer to fill in: no number is better than a wrong one.
+function readReps(v, name) {
+  const text = String(v ?? '').trim(); if (/^(?:max|as many|amrap|(?:to|until|till) failure)/i.test(text)) return { reps: isTimed(name) ? 'Max time' : 'Max reps' };
+  const m = /^(\d+(?:\.\d+)?)(?:\s*(?:[-–—]|to)\s*(\d+(?:\.\d+)?))?(?:\s*(s|min)(?:ecs?|econds?|s|utes?)?\b)?/i.exec(text), rest = m ? text.slice(m[0].length) : '';
+  if (!m || /^\s*(?:[x×*:/+→]|sets?\b|rounds?\b|times\b|m\b|(?:[-–—&]|to|or|and)?\s*\d|,\s*\d+(?:\.\d+)?(?![\d.]|\s*(?:min|s(?:ec)?s?\b|sec|set)))/i.test(rest)) return { reps: '' };
+  return { reps: m[2] ? `${m[1]}-${m[2]}` : m[1], unit: m[3] && (/^s/i.test(m[3]) ? 'sec' : 'min') };
+}
 function planForMe(plan) {
   const past = Object.keys(me().plans).map(Number).sort((a, b) => b - a).map(n => me().plans[n]), own = past.flatMap(p => [...p.gym, ...p.home]).filter(e => !isTry(e)), out = blankPlan();
   for (const kind of ['gym', 'home']) {
@@ -160,9 +165,9 @@ function planForMe(plan) {
       const mine = own.find(x => !used.has(x.id) && x.name.trim().toLowerCase() === e.name.trim().toLowerCase()), was = mine ? setsOf(mine) : [];
       const id = mine ? mine.id : newId(), rest = restOf(e); used.add(id);
       const x = { id, name: mine ? mine.name : e.name, weight: '', reps: '', sets: 1, note: mine ? noteOf(mine) : '' };
-      if (rest != null) x.rest = rest; const written = REPS.exec(String(e.reps ?? ''))?.[3]?.toLowerCase(), unit = ['reps', 'sec', 'min'].includes(e.unit) ? e.unit : written && (written === 's' ? 'sec' : 'min'); // “30 sec” stays seconds
+      if (rest != null) x.rest = rest; const written = readReps(e.reps, e.name).unit, unit = ['reps', 'sec', 'min'].includes(e.unit) ? e.unit : written;
       if (unit) x.unit = unit; for (const k of ['equipment', 'muscles']) if (mine?.[k]) x[k] = mine[k];
-      packSets(x, setsOf(e).map((s, i) => ({ weight: String((was[i] || was.at(-1))?.weight ?? ''), reps: onlyReps(s.reps, e.name) })));
+      packSets(x, setsOf(e).map((s, i) => ({ weight: String((was[i] || was.at(-1))?.weight ?? ''), reps: readReps(s.reps, e.name).reps })));
       return x;
     });
   }
@@ -181,8 +186,9 @@ function others() {
   return sharedWithMe.filter(s => s.role === 'trainer' && s.person.canPlan && s.owner !== ed.owner).map(s => as(s, () => {
     const week = Array.from({ length: state.program.weeks }, (_, i) => i + 1).find(n => weekDate(n, 0) === start);
     if (!week || me().plans[week] || draftFor(s.owner, week)) return null;
-    const theirs = planForMe(plan), blank = ['gym', 'home'].reduce((n, k) => n + theirs[k].filter((e, i) => !e.weight && plan[k][i].weight).length, 0);
-    return { owner: s.owner, name: s.person.name, week, plan: theirs, blank };
+    const theirs = planForMe(plan), both = ['gym', 'home'].flatMap(k => theirs[k].map((e, i) => [e, plan[k][i]])), lack = k => ([e, was]) => setsOf(e).some((s, i) => !s[k] && setsOf(was)[i][k]), kg = lack('weight'), reps = lack('reps');
+    const blank = both.filter(x => kg(x) || reps(x)).length, what = [both.some(kg) && 'a weight', both.some(reps) && 'reps'].filter(Boolean).join(' or ');
+    return { owner: s.owner, name: s.person.name, week, plan: theirs, blank, what };
   })).filter(Boolean);
 }
 const alsoTo = () => others().filter(o => ed.also?.includes(o.owner));
@@ -192,7 +198,7 @@ function whyNot(owner, start) {
   if (!s?.person.canPlan) return 'They no longer let you write their plan.';
   return as(s, () => Object.keys(me().plans).some(n => weekDate(+n, 0) === start)) ? 'They already have a plan for that week.' : 'You already have a draft for that week.';
 }
-const alsoBox = list => list.length ? `<div class="group">${list.map(o => `<button class="row" role="switch" data-act="ed-also" data-id="${esc(o.owner)}" aria-checked="${!!ed.also?.includes(o.owner)}" ${ed.busy ? 'disabled' : ''}><span><b>Also send to ${esc(o.name)}</b><small>${o.week === ed.week ? '' : `Their Week ${o.week}. `}Their own weights, without your notes${o.blank ? `. ${plural(o.blank, 'exercise')} still ${o.blank === 1 ? 'needs' : 'need'} a weight` : ''}</small></span><i class="switch"></i></button>`).join('')}</div>` : '';
+const alsoBox = list => list.length ? `<div class="group">${list.map(o => `<button class="row" role="switch" data-act="ed-also" data-id="${esc(o.owner)}" aria-checked="${!!ed.also?.includes(o.owner)}" ${ed.busy ? 'disabled' : ''}><span><b>Also send to ${esc(o.name)}</b><small>${o.week === ed.week ? '' : `Their Week ${o.week}. `}Their own weights, without your notes${o.blank ? `. ${plural(o.blank, 'exercise')} still ${o.blank === 1 ? 'needs' : 'need'} ${o.what}` : ''}</small></span><i class="switch"></i></button>`).join('')}</div>` : '';
 const allNames = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list.join('');
 const namesOf = list => list.length > 2 || allNames(list).length > 40 ? list.length > 1 ? `${list.length} people` : list[0] : allNames(list);
 
