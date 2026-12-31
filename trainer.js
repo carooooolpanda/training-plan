@@ -167,7 +167,7 @@ function plansBody() {
     return li(n, on, head(n, st.html), () => `${st.k === 'changed' ? `${changeList(st.changed).replace('class="plain"', 'class="plain x-c"')}${whyOf(n) ? `<p class="x-q">“${esc(whyOf(n))}”</p>` : ''}` : ''}${daySquares(plan, n, done)}${st.k === 'none' ? startButtons(owner, n) : st.k === 'draft' ? draftButtons(owner, n) : st.k === 'changed' ? `<button class="main wide-btn" data-act="tv-review" data-id="${n}">Mark as reviewed</button>${edit}` : edit}`);
   };
   const past = over ? state.program.weeks : now - 1;
-  return `${tv.sent && !needs(owner).some(x => x.why === 'changed') ? `<div class="s-ok" role="status"><i>${tick}</i><span><b>${esc(tv.sent)}</b></span></div>` : ''}<ol class="stack plain zd2 zp zt">${(over ? [] : weeks).map(card).join('')}${past ? li('past', open === 'past', `<span class="zh"><b>Past weeks</b><small class="zs">${past > 1 ? `Weeks 1 to ${past}` : 'Week 1'}</small></span>`, () => Array.from({ length: past }, (_, i) => past - i).map(n => `<button class="p-ln" data-act="tv-week" data-i="${n}"><b>Week ${n}</b><span>${me().plans[n] ? `${doneOf(weekParts(n))} done` : 'No plan'}</span>${arrow(G.right)}</button>`).join('')) : ''}</ol>`;
+  return `${tv.sent && !needs(owner).some(x => x.why === 'changed') ? `<div class="s-ok" role="status"><i>${tick}</i><span><b>${esc(tv.sent)}</b></span></div>` : ''}${(tv.unsent || []).map(x => `<section class="lemon chk" role="status"><h2>Not sent to ${esc(x.name)}</h2><p>${esc(x.text)}</p></section>`).join('')}<ol class="stack plain zd2 zp zt">${(over ? [] : weeks).map(card).join('')}${past ? li('past', open === 'past', `<span class="zh"><b>Past weeks</b><small class="zs">${past > 1 ? `Weeks 1 to ${past}` : 'Week 1'}</small></span>`, () => Array.from({ length: past }, (_, i) => past - i).map(n => `<button class="p-ln" data-act="tv-week" data-i="${n}"><b>Week ${n}</b><span>${me().plans[n] ? `${doneOf(weekParts(n))} done` : 'No plan'}</span>${arrow(G.right)}</button>`).join('')) : ''}</ol>`;
 }
 
 // ---- Your side: a plan has arrived
@@ -209,10 +209,10 @@ function openClient(owner) { tv = { owner, sub: 'cal', week: 1 }; tab = 'circle'
 const trainerActions = {
   client: b => { openClient(b.dataset.id); }, 'circle-tab': b => { circleTab = b.dataset.id; },
   'tv-back': () => { tv = pop = null; toTop = true; }, 'tv-about': () => { pop = { k: 'about' }; },
-  'tv-sub': b => { tv.sub = b.dataset.id; tv.sent = ''; }, 'tv-week': b => { tv.week = +b.dataset.i; tv.sub = 'cal'; tv.sent = ''; if (tv.all) toTop = true; tv.all = false; },
+  'tv-sub': b => { tv.sub = b.dataset.id; tv.sent = ''; tv.unsent = []; }, 'tv-week': b => { tv.week = +b.dataset.i; tv.sub = 'cal'; tv.sent = ''; tv.unsent = []; if (tv.all) toTop = true; tv.all = false; },
   'tv-all': () => { tv.all = !tv.all; toTop = true; }, 'tv-kind': b => { const k = b.dataset.id; tv.kind = b.getAttribute('aria-expanded') === 'true' ? '' : k; },
   'tv-exkind': b => { tv.exKind = b.getAttribute('aria-expanded') === 'true' ? '' : b.dataset.id; }, 'tv-filter': b => { tv.filter = b.dataset.id; tv.exKind = undefined; },
-  'tv-plan': b => { tv.open = b.getAttribute('aria-expanded') === 'true' ? '' : b.dataset.id; tv.sent = ''; }, 'tv-add': b => { tv.all = false; tv.sub = 'plans'; tv.open = b.dataset.id; toTop = true; },
+  'tv-plan': b => { tv.open = b.getAttribute('aria-expanded') === 'true' ? '' : b.dataset.id; tv.sent = ''; tv.unsent = []; }, 'tv-add': b => { tv.all = false; tv.sub = 'plans'; tv.open = b.dataset.id; toTop = true; },
   'tv-day': b => { pop = { k: 'day', s: b.dataset.id }; }, 'tv-story': b => { inTv(() => { pop = { k: 'story', e: progress().find(p => p.e.id === b.dataset.id).e, hw: -1 }; }); }, 'tv-open-week': b => { pop.hw = pop.hw === +b.dataset.i ? -1 : +b.dataset.i; },
   'tv-review': async b => {
     const n = +b.dataset.id, owner = tv.owner;
