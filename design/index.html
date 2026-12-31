@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Design system</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+  body { display: block; background: var(--page); padding: 24px 16px 60px; }
+  #intro, #list, #swatches { max-width: 420px; margin: 0 auto; }
+  #swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  #swatches div { font-size: var(--fs-70); overflow-wrap: anywhere; }
+  #swatches i { display: block; height: 44px; border-radius: var(--r-16); box-shadow: inset 0 0 0 1px var(--shade-2); }
+  #list > article { padding: 24px 0 0; border: 0; }
+  .stage { padding: 16px; border-radius: var(--r-soft); background: var(--page); box-shadow: inset 0 0 0 2px var(--grey); overflow: auto; transform: translateZ(0); }
+  .stage.dark { background: var(--ink); color: var(--white); }
+  .stage .hero, .stage .sheet { min-height: 0; }
+  .stage .sheet { padding-bottom: 20px; }
+</style>
+</head>
+<body>
+<div id="intro"><h1>Design system</h1><p class="muted">Tokens and components, drawn with the app’s own stylesheet.</p><h2>Colours</h2></div>
+<div id="swatches"></div>
+<div id="list"></div>
+<script src="gallery.js"></script>
+</body>
+</html>

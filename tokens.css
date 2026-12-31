@@ -1,0 +1,92 @@
+/* Design tokens: the only place raw colours, corner radii, type sizes and weights are written. See design/README.md. */
+:root {
+  color-scheme: light;
+
+  /* Surfaces and ink */
+  --ink: #1d1d1f;
+  --ink2: #2f2f33;
+  --night: #3a3a3f;
+  --page: #f2f0f6;
+  --white: #fff;
+  --grey: #e3e0ea;
+  --grey-strong: #8b8795;
+
+  /* Text */
+  --muted: #5d5a66;
+  --on-dark: #cfccd8;
+  --on-dark-2: #b9b6c4;
+
+  /* Accents (day and card colours) */
+  --lime: #e0f060;
+  --lilac: #b7a4ff;
+  --peach: #ffb48f;
+  --sky: #b3e5f2;
+  --lemon: #ffe07a;
+  --mint: #bdf0a4;
+  --coral: #ff8f85;
+
+  /* Signals */
+  --danger: #b3261e;
+  --alert: #ff5a4d;
+  --violet: #6a45f2;
+  --rust: #c2410c;
+  --teal: #0f766e;
+
+  /* Transparent layers */
+  --veil: #ffffffa6;
+  --veil-strong: #fffffff0;
+  --shade-1: #1d1d1f22;
+  --shade-2: #1d1d1f26;
+  --shadow: #1d1d1f40;
+
+  /* Mood faces */
+  --mood-5: #ff8cc3;
+  --mood-4: #ffc933;
+  --mood-3: #5fcfae;
+  --mood-2: #5bb4ff;
+  --mood-1: #ff8a4f;
+  --face-ink: #1c1a1f;
+
+  /* Corner radius. --r is the big sheet and layered card. Circles use 50%. */
+  --r-4: 4px;
+  --r-5: 5px;
+  --r-8: 8px;
+  --r-9: 9px;
+  --r-16: 16px;
+  --r-field: 18px;
+  --r-soft: 20px;
+  --r-inner: 22px;
+  --r-box: 24px;
+  --r-card: 28px;
+  --r-person: 30px;
+  --r: 32px;
+  --r-ticket: 36px;
+  --r-pill: 99px;
+
+  /* Type size. Number = percent of the 16px base. */
+  --fs-70: 0.7rem;
+  --fs-80: 0.8rem;
+  --fs-82: 0.82rem;
+  --fs-85: 0.85rem;
+  --fs-90: 0.9rem;
+  --fs-95: 0.95rem;
+  --fs-100: 1rem;
+  --fs-105: 1.05rem;
+  --fs-115: 1.15rem;
+  --fs-120: 1.2rem;
+  --fs-130: 1.3rem;
+  --fs-140: 1.4rem;
+  --fs-165: 1.65rem;
+  --fs-300: 3rem;
+  --fs-12px: 12px;
+  --fs-16px: 16px;
+
+  /* Type weight */
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semi: 600;
+  --fw-display: 620;
+  --fw-heading: 640;
+  --fw-strong: 660;
+  --fw-bold: 700;
+}

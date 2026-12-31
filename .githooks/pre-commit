@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stops a commit that breaks the design system. Checks what is staged, not the working copy.
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+git checkout-index -a --prefix="$tmp/" || exit 1
+node "$tmp/design/check.cjs"
