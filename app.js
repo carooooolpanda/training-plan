@@ -120,13 +120,15 @@ const blankDay = () => ({ type: '', mood: '', work: {}, steps: '', water: false,
 const getDay = s => me().days[s] || blankDay();
 const editDay = s => me().days[s] ||= blankDay();
 const typeFor = s => getDay(s).type || me().plans[weekOf(s)]?.schedule[weekday(s)] || '';
+// The “try” card takes its sets and unit from what has been entered that day.
+const tryNow = (e, w) => ({ ...e, sets: 1 + (w?.extra || 0), unit: w?.unit || (isTimed(w?.tried) ? 'sec' : 'reps') });
 // Everything that gets its own card. Warm up and cool down are tracked like one-set exercises.
 function listFor(s, type) {
   const p = me().plans[weekOf(s)];
   if (!p || (type !== 'Gym' && type !== 'Home')) return [];
   const extra = (id, name, note) => note ? [{ id, name, note, weight: '', reps: '', sets: 1 }] : [];
   // Something added from the “try” card starts on the day it was added, so earlier workouts stay as they were.
-  const gym = p.gym.filter(e => !e.from || s >= e.from).map(e => isTry(e) ? { ...e, sets: 3 + (getDay(s).work[e.id]?.extra || 0) } : e);
+  const gym = p.gym.filter(e => !e.from || s >= e.from).map(e => isTry(e) ? tryNow(e, getDay(s).work[e.id]) : e);
   return type === 'Home' ? p.home : [...extra('warmup', 'Warm up', p.warmup), ...gym, ...extra('cooldown', 'Cool down', p.cooldown)];
 }
 const isSimple = id => id === 'warmup' || id === 'cooldown';
@@ -139,7 +141,10 @@ const isCount = s => /^\d/.test(s || '');
 // Holds are logged in seconds (kept in w.rp) instead of reps. Wall sits also log the knee angle (w.ang).
 const isHold = name => /wall sit/i.test(name || '');
 const isTimed = name => isHold(name) || /\bplanks?\b(?!.*(tap|jack))/i.test(name || '');
-const amount = (name, n) => isCount(n) ? `${n} ${isTimed(name) ? 'sec' : 'reps'}` : n;
+// What is counted: reps, sec or min. It can be chosen on your own exercises; otherwise the name decides.
+const unitOf = x => x.unit || (isTimed(x.name) ? 'sec' : 'reps');
+const HEADS = { reps: 'Reps', sec: 'Seconds', min: 'Minutes' };
+const amount = (x, n) => isCount(n) ? `${n} ${unitOf(x)}` : n;
 // The angle to suggest: the last one logged before this day.
 function lastAngle(id) {
   for (const s of Object.keys(me().days).filter(s => s < date).sort().reverse()) { const v = Object.values(me().days[s].work[id]?.ang || {}).filter(Boolean).pop(); if (v) return v; }
@@ -150,9 +155,9 @@ const isSided = name => /kick ?backs?/i.test(name || '');
 const sidesOf = name => isSided(name) ? [['kg', 'rp', 'left '], ['kgR', 'rpR', 'right ']] : [['kg', 'rp', '']];
 const sideWeight = (e, n) => { const all = String(e.weight || '').split('/'); return isSided(e.name) ? (all[n] ?? all[0]).trim() : e.weight; };
 const planned = (e, k) => k === 'kg' ? sideWeight(e, 0) : k === 'kgR' ? sideWeight(e, 1) : k === 'ang' ? lastAngle(e.id) : isCount(e.reps) ? e.reps : '';
-const hintFor = (e, k) => k === 'kg' || k === 'kgR' ? '–' : k === 'ang' ? 'e.g. 45' : isTimed(e.name) ? 'How long?' : 'How many?';
+const hintFor = (e, k) => k === 'kg' || k === 'kgR' ? '–' : k === 'ang' ? 'e.g. 45' : unitOf(e) === 'reps' ? 'How many?' : 'How long?';
 const setsDone = w => (w?.sets || []).filter(Boolean).length;
-const target = e => [e.weight && `${e.weight} kg`, amount(e.name, e.reps), `${e.sets} ${e.sets == 1 ? 'set' : 'sets'}`].filter(Boolean).join(' · ');
+const target = e => [e.weight && `${e.weight} kg`, amount(e, e.reps), `${e.sets} ${e.sets == 1 ? 'set' : 'sets'}`].filter(Boolean).join(' · ');
 // An assessment day shows the trainer's results for that date instead of sets to tick.
 const resultsOn = s => typeFor(s) === 'Assessment' ? me().assessments.find(a => a.title === pretty(s, { day: 'numeric', month: 'long', year: 'numeric' })) : null;
 const resultText = ([, kg, reps]) => [kg && kg !== '?' ? kg : '', reps && (isCount(reps) ? `${reps} reps` : reps)].filter(Boolean).join(' × ') || 'Not recorded';
@@ -209,15 +214,18 @@ const facts = a => a.equipment || a.main.length ? `<div class="facts"><dl>${a.eq
 // exercise where none was typed. “+ kg” brings it back.
 const showKg = new Set();
 const hasKg = w => [w?.kg, w?.kgR].some(o => Object.values(o || {}).some(Boolean));
-const kgAway = (e, w) => !e.weight && !isTry(e) && !showKg.has(e.id) && (!!e.from || setsDone(w) >= e.sets) && !Object.values(me().days).some(d => hasKg(d.work[e.id]));
+const kgAway = (e, w) => isTry(e) ? !showKg.has(e.id) && !hasKg(w) : !e.weight && !showKg.has(e.id) && (!!e.from || setsDone(w) >= e.sets) && !Object.values(me().days).some(d => hasKg(d.work[e.id]));
 function setLog(e, w, a) {
   const id = esc(e.id), hold = isHold(e.name), kg = !hold && usesWeight(e, a) && !kgAway(e, w);
-  const field = (k, i, label) => `<input data-work="${k}" data-id="${id}" data-i="${i}" value="${esc(typed(w, k, i))}" placeholder="${esc(expected(w, k, i, planned(e, k)) || hintFor(e, k))}" aria-label="Set ${i + 1} ${label}" ${k.startsWith('kg') ? '' : 'inputmode="numeric"'}>`;
+  // On your own exercises the unit sits inside the box, and the first row changes it for all of them.
+  const own = (isTry(e) || e.from) && !isSided(e.name), unit = unitOf(e);
+  const count = i => !own ? field('rp', i, unit) : `<div class="unitbox">${field('rp', i, unit)}${i ? `<span>${unit}</span>` : `<label><select data-unit="${id}" aria-label="Count in">${Object.keys(HEADS).map(u => `<option ${u === unit ? 'selected' : ''}>${u}</option>`).join('')}</select></label>`}</div>`;
+  const field = (k, i, label) => `<input data-work="${k}" data-id="${id}" data-i="${i}" value="${esc(typed(w, k, i))}" placeholder="${esc(expected(w, k, i, planned(e, k)) || hintFor(e, k))}" aria-label="Set ${i + 1} ${label}" ${k.startsWith('kg') ? '' : `inputmode="${k === 'rp' && unitOf(e) === 'min' ? 'decimal' : 'numeric'}"`}>`;
   const done = i => `<button data-act="set" data-id="${id}" data-i="${i}" aria-pressed="${!!w.sets?.[i]}" aria-label="${esc(e.name)} set ${i + 1} done">${tick}</button>`;
   if (isSided(e.name)) return `<table class="log sides"><thead><tr><th>Set</th><th></th>${kg ? '<th>kg</th>' : ''}<th>Reps</th><th>Done</th></tr></thead>${Array.from({ length: e.sets }, (_, i) => `<tbody>${sidesOf(e.name).map(([k, r, side], n) =>
     `<tr>${n ? '' : `<td class="no" rowspan="2">${i + 1}</td>`}<th scope="row" title="${side.trim()}">${side[0].toUpperCase()}</th>${kg ? `<td>${field(k, i, `${side}weight in kg`)}</td>` : ''}<td>${field(r, i, `${side}reps`)}</td>${n ? '' : `<td class="tickcell" rowspan="2">${done(i)}</td>`}</tr>`).join('')}</tbody>`).join('')}</table>`;
-  return `<table class="log ${kg || hold ? '' : 'nokg'}"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : hold ? '<th>Angle °</th>' : ''}<th>${isTimed(e.name) ? 'Seconds' : 'Reps'}</th><th>Done</th></tr></thead><tbody>${Array.from({ length: e.sets }, (_, i) =>
-    `<tr><td>${i + 1}</td>${kg ? `<td>${field('kg', i, 'weight in kg')}</td>` : hold ? `<td>${field('ang', i, 'knee angle in degrees')}</td>` : ''}<td>${field('rp', i, isTimed(e.name) ? 'seconds' : 'reps')}</td>
+  return `<table class="log ${kg || hold ? '' : 'nokg'}"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : hold ? '<th>Angle °</th>' : ''}<th>${own ? '' : HEADS[unit]}</th><th>Done</th></tr></thead><tbody>${Array.from({ length: e.sets }, (_, i) =>
+    `<tr><td>${i + 1}</td>${kg ? `<td>${field('kg', i, 'weight in kg')}</td>` : hold ? `<td>${field('ang', i, 'knee angle in degrees')}</td>` : ''}<td>${count(i)}</td>
       <td><button data-act="set" data-id="${id}" data-i="${i}" aria-pressed="${!!w.sets?.[i]}" aria-label="${esc(e.name)} set ${i + 1} done">${tick}</button></td></tr>`).join('')}</tbody></table>${hold ? '<p class="muted">90° is thighs level with the floor. A smaller number means sitting higher up the wall.</p>' : ''}`;
 }
 // The workout is a stack of cards with one open: the one you picked, or else the first unfinished one.
@@ -243,14 +251,15 @@ function keepTried() {
   const d = me().days[date], w = d?.work['free-choice'], e = listFor(date, typeFor(date)).find(isTry), name = w?.tried?.trim();
   if (!e || !name || setsDone(w) < e.sets) return false;
   const first = k => Object.values(w[k] || {}).find(Boolean) || '', id = newId();
-  const added = { id, name, sets: e.sets, reps: first('rp'), weight: first('kg'), note: '', from: date };
+  const added = { id, name, sets: e.sets, unit: e.unit, reps: first('rp'), weight: first('kg'), note: '', from: date };
   for (const [n, plan] of Object.entries(me().plans)) if (+n >= weekOf(date)) {
     const at = plan.gym.findIndex(isTry);
     plan.gym.splice(at < 0 ? plan.gym.length : at, 0, clone(added));
   }
   const { tried, extra, ...log } = w;
-  d.work[id] = { ...log, name, planWeight: added.weight, planReps: added.reps };
+  d.work[id] = { ...log, name, unit: e.unit, planWeight: added.weight, planReps: added.reps };
   delete d.work['free-choice'];
+  showKg.delete('free-choice');
   for (const all of [me().pics, me().memos]) {
     const from = all === me().pics ? `try-${date}` : 'free-choice';
     if (all?.[from]) { all[id] = all[from]; delete all[from]; }
@@ -263,11 +272,11 @@ function unkeep(id) {
   for (const plan of Object.values(me().plans)) plan.gym = plan.gym.filter(e => e.id !== id);
   kept = ''; openId = undefined;
 }
+// Name first, since that is what gets it saved. The optional things are in the row under the sets.
 function tryBody(e, w, a) {
-  const key = `try-${date}`, mine = me().pics?.[key];
-  return `${mine ? photoBox(key, { id: key }, w.tried || 'your exercise') : `<label class="slot"><span class="photo-empty">+ Photo</span><input type="file" accept="image/*" data-pic="${esc(key)}" aria-label="Add a photo"></label>`}
-    <label>What is it?<input data-try value="${esc(w.tried)}" maxlength="60" placeholder="Type a name" autocomplete="off"></label>
-    ${setLog(e, w, a)}${e.sets < 10 ? '<button class="quiet" data-act="set-add">+ Add a set</button>' : ''}
+  const key = `try-${date}`;
+  return `<input class="tryname" data-try value="${esc(w.tried)}" maxlength="60" placeholder="What are you trying?" aria-label="Exercise name" autocomplete="off">
+    ${me().pics?.[key] ? photoBox(key, { id: key }, w.tried || 'your exercise') : addPhotoChip(key)}${setLog(e, w, a)}
     ${setsDone(w) >= e.sets && !w.tried?.trim() ? '<p role="status">Give it a name to keep it.</p>' : ''}`;
 }
 const keptNote = id => kept === id ? `<p class="kept" role="status">${tick}<b>Saved for next gym day</b><button class="quiet" data-act="unkeep" data-id="${esc(id)}">Undo</button></p>` : '';
@@ -282,16 +291,29 @@ async function addPhoto(id, file) {
     save(); render();
   } catch (e) { say('That photo couldn’t be used. Try another one.'); }
 }
+function changeSets(id, by) {
+  const w = workEntry(id), fit = n => Math.min(10, Math.max(1, n));
+  let n;
+  if (id === 'free-choice') w.extra = (n = fit(1 + (w.extra || 0) + by)) - 1;
+  else for (const plan of Object.values(me().plans)) for (const e of plan.gym) if (e.id === id) e.sets = n = fit(+e.sets + by);
+  // Taking a set off also drops anything typed in it.
+  if (by < 0) { w.sets.length = Math.min(w.sets.length, n); for (const k of ['kg', 'rp']) delete w[k]?.[n]; }
+  openId = id; keepTried(); save();
+}
+// A photo says what the exercise is, so it is added up top with the name. The row under the sets is for doing it.
+const addPhotoChip = key => `<div class="extras top"><label class="chip">+ Photo<input type="file" accept="image/*" data-pic="${esc(key)}"></label></div>`;
 // The optional things sit together under the sets.
 function extras(e, w, a) {
-  const id = esc(e.id), away = !isHold(e.name) && usesWeight(e, a) && kgAway(e, w), noPicture = e.from && !a.photo && !me().pics?.[e.id];
-  return `<div class="extras">${away ? `<button class="chip" data-act="kg" data-id="${id}">+ kg</button>` : ''}${noPicture ? `<label class="chip">+ Photo<input type="file" accept="image/*" data-pic="${id}"></label>` : ''}${memo(e.id)}</div>`;
+  const id = esc(e.id), away = !isHold(e.name) && usesWeight(e, a) && kgAway(e, w);
+  // Sets can be changed on the card, and on a new exercise for the day it was saved, so earlier days are never altered.
+  const sets = isTry(e) || e.from === date ? `${e.sets < 10 ? `<button class="chip" data-act="set-add" data-id="${id}">+ Set</button>` : ''}${e.sets > 1 ? `<button class="chip" data-act="set-remove" data-id="${id}">− Set</button>` : ''}` : '';
+  return `<div class="extras">${sets}${away ? `<button class="chip" data-act="kg" data-id="${id}">+ kg</button>` : ''}${memo(e.id)}</div>`;
 }
 function exerciseCard(e, d, open) {
   const w = d.work[e.id] || {}, a = about(e), n = Math.min(setsDone(w), e.sets), done = n >= e.sets, id = esc(e.id);
   const spec = isSimple(e.id) ? e.note.split('. ')[0] : done ? workLine(w) : target(e);
-  return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${id}"><button class="cardhead" data-act="card" data-id="${id}" aria-expanded="${open}"><span><b>${esc(isTry(e) ? w.tried || 'Try something new' : e.name)}</b>${!open ? `<small>${esc(spec)}</small>` : e.reps && !isCount(e.reps) ? `<small>${esc(e.reps)}</small>` : ''}</span>${ring(n, e.sets)}</button>
-    ${open ? isTry(e) ? `<div class="cardbody">${tryBody(e, w, a)}${extras(e, w, a)}</div>` : `<div class="cardbody">${keptNote(e.id)}${e.from && (a.photo || me().pics?.[e.id]) ? photoBox(e.id, a, e.name) : picture(a, e.name)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : e.note ? `<p>${esc(e.note)}</p>` : ''}
+  return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${id}"><button class="cardhead" data-act="card" data-id="${id}" aria-expanded="${open}"><span><b>${esc(isTry(e) ? (!open && w.tried) || 'Try something new' : e.name)}</b>${!open ? `<small>${esc(spec)}</small>` : e.reps && !isCount(e.reps) ? `<small>${esc(e.reps)}</small>` : ''}</span>${ring(n, e.sets)}</button>
+    ${open ? isTry(e) ? `<div class="cardbody">${tryBody(e, w, a)}${extras(e, w, a)}</div>` : `<div class="cardbody">${keptNote(e.id)}${!e.from ? picture(a, e.name) : a.photo || me().pics?.[e.id] ? photoBox(e.id, a, e.name) : addPhotoChip(e.id)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : e.note ? `<p>${esc(e.note)}</p>` : ''}
     ${facts(a)}
     ${isSimple(e.id) ? `<button class="big" data-act="set" data-id="${id}" data-i="0" aria-pressed="${done}">${tick}${done ? 'Done' : 'Mark done'}</button>` : setLog(e, w, a) + extras(e, w, a)}</div>` : ''}</li>`;
 }
@@ -334,7 +356,7 @@ function trainingPage() {
 }
 const stepNote = n => !n ? '' : +n >= state.program.stepGoal ? '✓ Goal reached' : `${(state.program.stepGoal - n).toLocaleString()} to go`;
 
-const specOf = e => [e.weight && `${e.weight} kg`, amount(e.name, e.reps), `${e.sets} ${e.sets == 1 ? 'set' : 'sets'}`].filter(Boolean).join(' · ');
+const specOf = e => [e.weight && `${e.weight} kg`, amount(e, e.reps), `${e.sets} ${e.sets == 1 ? 'set' : 'sets'}`].filter(Boolean).join(' · ');
 const planRows = list => `<ul class="planrows plain">${list.map(e => `<li><span class="thumb">${picture(about(e), e.name)}</span><div><b>${esc(e.name)}</b><small>${esc(specOf(e))}</small>${e.note ? `<small>${esc(e.note)}</small>` : ''}</div></li>`).join('')}</ul>`;
 const editTable = kind => `<div class="editlist">${editing[kind].map((e, i) => `<fieldset><legend>${esc(e.name || 'New exercise')}</legend>
   ${[['name', 'Exercise'], ['weight', 'Weight (kg)'], ['reps', 'Reps'], ['sets', 'Sets'], ['note', 'Notes'], ['equipment', 'Equipment'], ['muscles', 'Muscles']].map(([k, l]) =>
@@ -371,7 +393,7 @@ const hasEntry = d => moodOf(d) || d.steps || d.water || d.protein || d.sessionD
   || Object.values(d.work).some(touched);
 const dayEntries = () => Object.keys(me().days).filter(s => hasEntry(me().days[s])).sort().reverse();
 const hasRight = w => [w.kgR, w.rpR].some(o => Object.values(o || {}).some(Boolean));
-const setLine = (w, i, side) => { if (!side && hasRight(w)) return `L ${setLine(w, i, 'left') || '–'} / R ${setLine(w, i, 'right') || '–'}`; const kg = typed(w, side === 'right' ? 'kgR' : 'kg', i), rp = typed(w, side === 'right' ? 'rpR' : 'rp', i), ang = typed(w, 'ang', i); return [kg && `${kg} kg`, ang && `${ang}°`, rp ? `${rp} ${isTimed(w.name) ? 'sec' : 'reps'}` : (w.planReps && !isCount(w.planReps) ? w.planReps.toLowerCase() : '')].filter(Boolean).join(' × '); };
+const setLine = (w, i, side) => { if (!side && hasRight(w)) return `L ${setLine(w, i, 'left') || '–'} / R ${setLine(w, i, 'right') || '–'}`; const kg = typed(w, side === 'right' ? 'kgR' : 'kg', i), rp = typed(w, side === 'right' ? 'rpR' : 'rp', i), ang = typed(w, 'ang', i); return [kg && `${kg} kg`, ang && `${ang}°`, rp ? `${rp} ${unitOf(w)}` : (w.planReps && !isCount(w.planReps) ? w.planReps.toLowerCase() : '')].filter(Boolean).join(' × '); };
 function workLine(w) {
   const on = (w.sets || []).map((x, i) => x ? i : -1).filter(i => i >= 0), lines = on.map(i => setLine(w, i));
   const count = `${on.length} ${on.length === 1 ? 'set' : 'sets'}`;
@@ -405,9 +427,9 @@ function checklist(s) {
   return `<div class="rows">${[...list, ...gone].map(e => {
     const w = d.work[e.id] || {}, a = about(e), n = Math.max(e.sets, w.sets?.length || 0), key = `${s} ${e.id}`, hold = isHold(e.name), kg = !hold && usesWeight(e, a);
     const goal = { weight: w.planWeight ?? e.weight, reps: w.planReps ?? e.reps };
-    return `<details data-key="${esc(key)}" ${openRows.has(key) ? 'open' : ''}><summary><span class="thumb">${picture(a, e.name)}</span><span class="nm"><b>${esc(w.tried || e.name)}</b><small>${esc(isSimple(e.id) ? e.note.split('. ')[0] : [goal.weight && `${goal.weight} kg`, amount(e.name, goal.reps)].filter(Boolean).join(' × '))}</small></span>
+    return `<details data-key="${esc(key)}" ${openRows.has(key) ? 'open' : ''}><summary><span class="thumb">${picture(a, e.name)}</span><span class="nm"><b>${esc(w.tried || e.name)}</b><small>${esc(isSimple(e.id) ? e.note.split('. ')[0] : [goal.weight && `${goal.weight} kg`, amount({ name: e.name, unit: w.unit || e.unit }, goal.reps)].filter(Boolean).join(' × '))}</small></span>
       <span class="dots" role="img" aria-label="${setsDone(w)} of ${n} done">${Array.from({ length: n }, (_, i) => `<i class="${w.sets?.[i] ? 'on' : ''}">${w.sets?.[i] ? tick : n > 1 ? i + 1 : ''}</i>`).join('')}</span></summary>
-      <div class="more">${facts(a)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : `<table class="log read"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : hold ? '<th>Angle °</th>' : ''}<th>${isTimed(e.name) ? 'Seconds' : 'Reps'}</th><th>Done</th></tr></thead><tbody>${Array.from({ length: n }, (_, i) => (hasRight(w) ? sidesOf(e.name) : [['kg', 'rp', '']]).map(([k, r, side]) =>
+      <div class="more">${facts(a)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : `<table class="log read"><thead><tr><th>Set</th>${kg ? '<th>kg</th>' : hold ? '<th>Angle °</th>' : ''}<th>${HEADS[unitOf({ name: e.name, unit: w.unit || e.unit })]}</th><th>Done</th></tr></thead><tbody>${Array.from({ length: n }, (_, i) => (hasRight(w) ? sidesOf(e.name) : [['kg', 'rp', '']]).map(([k, r, side]) =>
         `<tr><td>${i + 1}${side && ` ${side[0].toUpperCase()}`}</td>${kg || hold ? `<td>${esc(typed(w, hold ? 'ang' : k, i) || '–')}</td>` : ''}<td>${esc(typed(w, r, i) || (w.sets?.[i] && w.planReps && !isCount(w.planReps) ? w.planReps : '–'))}</td><td>${w.sets?.[i] ? tick + '<span class="sr">Yes</span>' : 'No'}</td></tr>`).join('')).join('')}</tbody></table>`}</div></details>`; }).join('')}</div>`;
 }
 // The whole program at a glance: a column per week, a square per day.
@@ -458,7 +480,7 @@ const leaveEdit = () => { if (editing && !confirm('Leave without saving your cha
 function workEntry(id) {
   const e = listFor(date, typeFor(date)).find(x => x.id === id);
   // Keep the planned values with the entry, so later plan edits don't rewrite history.
-  return editDay(date).work[id] ||= { name: e.name, planWeight: e.weight, planReps: e.reps, sets: [], kg: {}, rp: {} };
+  return editDay(date).work[id] ||= { name: e.name, planWeight: e.weight, planReps: e.reps, sets: [], kg: {}, rp: {}, ...(e.from && e.unit && { unit: e.unit }) };
 }
 
 // A set ticks itself once its reps or time is typed, and unticks if that is cleared. Weighted sets also need a weight,
@@ -504,7 +526,8 @@ const actions = {
     // Finishing the last set moves on to the next card; anything else keeps this one open.
     openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; if (isTry(e)) { openId = e.id; keepTried(); } save(); },
   card: b => { const list = resultsOn(date) ? resultCards(date) : listFor(date, typeFor(date)); openId = current(list, getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
-  'set-add': () => { const w = workEntry('free-choice'); w.extra = (w.extra || 0) + 1; openId = 'free-choice'; save(); },
+  'set-add': b => changeSets(b.dataset.id, 1),
+  'set-remove': b => changeSets(b.dataset.id, -1),
   kg: b => { showKg.add(b.dataset.id); openId = b.dataset.id; },
   unkeep: b => { unkeep(b.dataset.id); save(); },
   memo: b => { memoOpen = b.dataset.id; },
@@ -601,6 +624,13 @@ document.addEventListener('input', ev => {
 
 document.addEventListener('change', async ev => {
   if (ev.target.dataset.work) autoTick(ev.target);
+  const counted = ev.target.dataset.unit;
+  if (counted) {
+    const w = workEntry(counted); w.unit = ev.target.value;
+    // A planned number in the old unit would mislead, so it goes.
+    for (const plan of Object.values(me().plans)) for (const e of plan.gym) if (e.id === counted && e.from) { e.unit = w.unit; e.reps = w.planReps = ''; }
+    openId = counted; save(); render();
+  }
   // Naming it last is the other way to finish. The page redraws once focus has left the field.
   if ('try' in ev.target.dataset && keepTried()) { save(); stale = true; }
   const forId = ev.target.dataset.pic;
