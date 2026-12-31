@@ -375,7 +375,7 @@ function trainingPage() {
   else work = `<button class="big solo" data-act="habit" data-id="sessionDone" aria-pressed="${!!d.sessionDone}">${tick}${d.sessionDone ? 'Done' : type === 'Rest' ? 'Mark rest day done' : `Mark ${esc(type.toLowerCase())} done`}</button>`;
   return `<div class="hero day">${weekStrip()}${dayCard(d, type, plan, must, count)}</div>
   <div class="sheet">${arrivedCards()}<div class="subtabs" role="group" aria-label="Show">${tabs.map(([k, l, n]) => `<button data-act="sub" data-id="${k}" aria-pressed="${sub === k}">${esc(l)}${n ? ` <small>${n}</small>` : ''}</button>`).join('')}</div>
-  ${sub === 'habits' ? habitCards(d) : `${work}${plan && !resultsOn(date) ? `<label class="swap">Doing something else today?<select data-day="type">${[...new Set([planAt(date).schedule[weekday(date)], ...TYPES, type])].map(t => `<option ${t === type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}`}
+  ${sub === 'habits' ? habitCards(d) : `${work}${plan && !resultsOn(date) ? `<label class="swap">Doing something else today?<select data-day="type">${[...new Set([planAt(date).schedule[weekday(date)], ...TYPES, type])].map(t => `<option ${t === type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}`}
   ${date !== today() && today() === clampDate(today()) ? `<button class="main back" data-act="day" data-date="${today()}">Go to today</button>` : ''}</div>`;
 }
 const stepNote = n => !n ? '' : +n >= state.program.stepGoal ? '✓ Goal reached' : `${(state.program.stepGoal - n).toLocaleString()} to go`;

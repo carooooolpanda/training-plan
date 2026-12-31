@@ -205,11 +205,12 @@ function chart(e, story) {
 }
 const fewer = '<em aria-hidden="true">↓</em><em class="sr">less than planned</em>';
 const setWords = (e, x) => !x.done ? '–' : x.sides.map((s, k) => `${x.sides.length > 1 ? `<i>${k ? 'R' : 'L'}</i>` : ''}${s.kg ? `${s.kg} × ` : ''}${s.reps ?? '✓'}${x.sides.length > 1 && !s.ok ? fewer : ''}`);
-// One week, set by set.
+// One week, set by set. More than six sets go into two blocks of five.
 function setsGrid(e, w) {
-  const most = Math.max(...w.days.map(d => d.sets.length)), cols = Array.from({ length: Math.min(most, 6) }), sided = isSided(e.name);
+  const most = Math.max(...w.days.map(d => d.sets.length)), wide = most > 6 ? 5 : most, sided = isSided(e.name);
   const cell = x => { if (!x) return '<div class="q-c"><span></span></div>'; const t = setWords(e, x); return Array.isArray(t) && t.length > 1 ? `<div class="q-lr">${t.map((v, k) => `<span class="${x.sides[k].ok ? '' : 'lo'}">${v}</span>`).join('')}</div>` : `<div class="q-c"><span class="${x.ok ? '' : 'lo'}">${t}${x.done && !x.ok ? fewer : ''}</span></div>`; };
-  return `<div class="q-h n${cols.length} ${sided ? 'q-h2' : ''}"><i></i>${cols.map((_, i) => `<small>Set ${i + 1}</small>`).join('')}${w.days.map(d => `<b>${DAYS[d.i]}</b>${cols.map((_, i) => cell(d.sets[i])).join('')}`).join('')}</div>`;
+  const block = from => { const cols = Array.from({ length: wide }, (_, i) => from + i); return `<div class="q-h n${wide} ${sided ? 'q-h2' : ''}"><i></i>${cols.map(i => `<small>${i < most ? `Set ${i + 1}` : ''}</small>`).join('')}${w.days.map(d => `<b>${DAYS[d.i]}</b>${cols.map(i => cell(d.sets[i])).join('')}`).join('')}</div>`; };
+  return Array.from({ length: Math.ceil(most / wide) }, (_, i) => block(i * wide)).join('');
 }
 function weekTable(e, story, n = pop.hw ?? story.length - 1) {
   const w = story[n], max = isMax(goalOf(w.days[0].w, w.days[0].e, 0).reps);
@@ -227,7 +228,7 @@ function cardioPop() {
 const TYPE4 = ['Gym', 'Home', 'Activity', 'Rest'];
 function daysPop() {
   const { days, sel } = pop, locked = doneDays();
-  const chip = (p, i, n) => { const k = KINDS[p.type]; return `<button class="p-chip ${p.type === 'Activity' ? 'a2' : ''} ${sel && sel[0] === i && sel[1] === n ? 'sel' : ''} ${k ? k[1] : 'none'}" data-act="day-sel" data-id="${i}" data-i="${n}" aria-pressed="${!!sel && sel[0] === i && sel[1] === n}" aria-label="${DAYS[i]}: ${esc(p.type || 'choose')}${p.type === 'Activity' ? `, ${esc(p.name || 'which one?')}` : ''}" ${locked.includes(i) ? 'disabled' : ''}>${p.type === 'Activity' ? `Activity<small>${esc(p.name || 'Which one?')}</small>` : p.type || 'Choose'}</button>`; };
+  const chip = (p, i, n) => { const k = KINDS[p.type]; return `<button class="p-chip ${p.type === 'Activity' ? 'a2' : ''} ${sel && sel[0] === i && sel[1] === n ? 'sel' : ''} ${k ? k[1] : 'none'}" data-act="day-sel" data-id="${i}" data-i="${n}" aria-pressed="${!!sel && sel[0] === i && sel[1] === n}" aria-label="${DAYS[i]}: ${esc(p.type || 'choose')}${p.type === 'Activity' ? `, ${esc(p.name || 'which one?')}` : ''}" ${locked.includes(i) ? 'disabled' : ''}>${p.type === 'Activity' ? `Activity<small>${esc(p.name || 'Which one?')}</small>` : esc(p.type || 'Choose')}</button>`; };
   const s = sel && weekDate(ed.week, sel[0]), now = sel && days[sel[0]][sel[1]], second = sel?.[1] > 0, other = sel && days[sel[0]][1 - sel[1]]?.type;
   const opts = second ? ['Gym', 'Home', 'Activity', 'Remove'] : TYPE4;
   return shell(`${popHead('Days', `Week ${ed.week}: ${weekDates(ed.week)}`)}<div class="zsc"><section class="q">${days.map((parts, i) => `<div class="p-day"><b>${pretty(weekDate(ed.week, i), { weekday: 'short' })} ${parse(weekDate(ed.week, i)).getDate()}</b>${parts.length > 1 ? `<span class="z2">${parts.map((p, n) => chip(p, i, n)).join('')}</span>` : chip(parts[0] || { type: '' }, i, 0)}<button class="p-pl" data-act="day-add" data-id="${i}" aria-label="Add to ${DAYS[i]}" ${parts.length > 1 || locked.includes(i) || !parts[0]?.type || /Rest|Assessment/.test(parts[0].type) ? 'disabled' : ''}>${locked.includes(i) ? tick : arrow(G.plus)}</button></div>`).join('')}</section>

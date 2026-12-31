@@ -521,14 +521,17 @@ body.slimmed #message { position: fixed; z-index: 40; left: 16px; right: 16px; t
 :is(body, div).tr :is(.n4, .n5, .n6) span { white-space: normal; }
 :is(body, div).tr .q-key i { width: 20px; height: 18px; display: grid; place-items: center; font-size: var(--fs-80); }
 /* Long words and several weights stay inside their box. */
-:is(body, div).tr .w .w-4 b { white-space: normal; overflow-wrap: anywhere; }
+:is(body, div).tr .w .w-4 :is(b, small) { white-space: normal; overflow-wrap: anywhere; }
+:is(body, div).tr .e-wr > span:not(.e-br) { white-space: normal; overflow-wrap: break-word; min-width: 0; }
 :is(body, div).tr .pf-i small { flex: none; white-space: nowrap; }
 :is(body, div).tr .p-chip.a2 small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* At least 48px to tap. The drawer heading keeps its look and takes the space around it. */
 :is(body, div).tr :is(.xx, .bk, .wnav button, .q-wk button, .p-pl) { width: 48px; height: 48px; min-height: 48px; }
 :is(body, div).tr .p-day { grid-template-columns: 72px 1fr 48px; }
 :is(body, div).tr .p-day > * { min-width: 0; }
-:is(body, div).tr .q-pick button { min-height: 48px; }
+:is(body, div).tr :is(.q-pick button, .cw:not(.hd0)) { min-height: 48px; }
+:is(body, div).tr .chips.z5 { flex-wrap: wrap; }
+:is(body, div).tr .chips.z5 button { flex: 1 0 auto; overflow: visible; }
 :is(body, div).tr :is(.wkc, .pl3) .cardhead { position: relative; }
 :is(body, div).tr :is(.wkc, .pl3) .cardhead::after { content: ""; position: absolute; inset: -8px 0; }
 :is(body, div).tr :is(.popup, .sendbar) :focus-visible { outline-color: var(--violet); }
@@ -539,6 +542,7 @@ body.slimmed #message { position: fixed; z-index: 40; left: 16px; right: 16px; t
 body.slimmed #message { top: calc(10px + env(safe-area-inset-top)); }
 @media (max-width: 350px) {
   :is(body, div).tr .p-ch.k4 { gap: 4px; }
+  :is(body, div).tr .chips.z5 button { flex: 0 0 auto; }
   :is(body, div).tr .p-ch.k4 button { padding: 0; font-size: var(--fs-85) !important; overflow-wrap: normal; }
   :is(body, div).tr .z2 .p-chip { padding: 0 2px; text-align: center; font-size: var(--fs-85) !important; overflow-wrap: normal; }
 }
