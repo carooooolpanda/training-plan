@@ -25,7 +25,7 @@ Activity log table (Set log), form cards (Section card + Field), section labels 
 | Three tabs | Segmented tabs | third column, count or red dot |
 | Tick table in a week | Set log | read-only tick cells |
 | Week of day squares | Week schedule | small squares, split, empty |
-| Outline "Add" button | Mark-done button | rename to Outline button; pair side by side or stacked |
+| Outline "Add" button | Secondary button | pair side by side or stacked |
 | Discard / remove as text | Quiet and danger buttons | nothing new |
 | Outline filter chips, choice chips | Chips | light-background variant, disabled |
 | Rows: before and after, detail, exercise history | Exercise list | one row with variants, not four |
@@ -46,7 +46,7 @@ Activity log table (Set log), form cards (Section card + Field), section labels 
 | Search field and picture grid | No search exists |
 
 ## Settle before building
-- **Secondary button:** live is grey, the new screens use an ink outline. Changing the live one needs a picture and a yes.
+- **Secondary button:** settled, ink outline (`class="second"`), chosen by the owner.
 - **Selected role card:** live is lilac, the mockups use ink.
 - **Colours:** use existing tokens for the near-copies in the mockups: danger `#a3180f` to `--danger`, `#ffe27a` to `--lemon`, `#17151c` to `--ink`, `#5d5a68` to `--muted`.
 - **Still to decide as tokens:** pop-up backdrop, row divider, current-week highlight, empty-day and grey-tag fills.

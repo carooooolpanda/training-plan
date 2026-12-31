@@ -16,7 +16,7 @@ The code is the source of truth. There is no separate design file to keep in ste
 1. **Reuse first.** Look in the gallery before drawing or writing anything.
 2. **Tokens only.** No raw colour, radius, type size or weight outside `tokens.css`. No inline `style`.
 3. **Registered classes only.** The app may use a class only if a `live` or `agreed` component lists it.
-4. **One black (primary) button per screen.** Everything else is secondary.
+4. **One black (primary) button per screen.** Everything else is secondary: `class="second"`, ink outline, on light backgrounds. On the dark top, use the lime button.
 5. **Each thing once.** Don't show the same information twice; one button per action.
 6. **Choosing what to do next: stack the buttons. Small tools or tight space: side by side.**
 7. **Colour is never the only signal.** Pair it with a word, a shape or a tick.
@@ -69,4 +69,3 @@ Kept as they are, because changing them changes how the app looks. Each needs a 
 - 7 weights between 400 and 700.
 - Spacing is not tokenised yet. New work should use steps of 4px: 4, 8, 12, 16, 20, 24.
 - Four button looks overlap: primary, mark-done outline, full-width, link button.
-- The secondary button is grey in the live app; agreed newer screens use an ink outline.

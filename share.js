@@ -148,7 +148,7 @@ const LINK = 'M9 15l6-6M10 6l2-2a4 4 0 016 6l-2 2M14 18l-2 2a4 4 0 01-6-6l2-2';
 function invitePage() {
   const v = circleView;
   return `<div class="hero">${backBar('My circle')}<h1>Add someone</h1><div class="ticket">${buddy(5, 'hue0', 'mid')}<h2>${esc(me().name)}</h2><div id="my-code" role="status">${codeBox(v)}</div></div></div>
-    <div class="sheet"><button class="main wide-btn" data-act="scan-code">${arrow('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 12h8')}Scan their code</button><button class="wide-btn" data-act="send-link" ${v.code ? '' : 'disabled'}>${arrow(LINK)}Send a link</button>
+    <div class="sheet"><button class="main wide-btn" data-act="scan-code">${arrow('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 12h8')}Scan their code</button><button class="wide-btn second" data-act="send-link" ${v.code ? '' : 'disabled'}>${arrow(LINK)}Send a link</button>
     <p class="muted note">They’ll see your workouts to start with. You choose the rest once they join.</p><p class="muted note">New to the app? Their email needs approving before they can sign in.</p></div>`;
 }
 function codeBox(v) {

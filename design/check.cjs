@@ -81,6 +81,7 @@ for (const f of all.filter(f => /\.(m?js|html)$/.test(f) && !VENDOR.includes(f))
     if (/\sstyle\s*=\s*["'`$]|<style[\s>]|\.style\.[a-zA-Z]+\s*=|\.style\.setProperty|\.style\s*,|cssText|setAttribute\(\s*['"]style/.test(line)) bad(f, i + 1, 'inline styling. Put it in style.css using tokens');
     if (!/theme-color/.test(line) && (/(?<!href=)(['"`])#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\1/i.test(line) || /\b(color|background|fill|stroke)\s*[:=]\s*["']?(#[0-9a-f]{3}|rgb|hsl)/i.test(line))) bad(f, i + 1, 'raw colour. Use a class and a token');
     const paint = /\b(fill|stroke|color)=["']([a-z]+)["']/i.exec(line); if (paint && NAMED.test(paint[2])) bad(f, i + 1, 'named colour. Use a class and a token');
+    const bare = /<button(?![^>]*\sclass=)(?:[^>$]|\$\{[^}]*\})*>\s*[A-Z+]/.exec(line); if (bare && !/data-act="edit"/.test(bare[0])) bad(f, i + 1, 'text button with no style. Use class="main" (primary) or class="second" (secondary)');
     const names = [];
     for (const m of line.matchAll(/class=(?:"((?:\$\{(?:[^{}]|\{[^{}]*\})*\}|[^"])*)"|'([^'$]*)')/g)) {
       const value = m[1] ?? m[2];

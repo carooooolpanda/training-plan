@@ -376,7 +376,7 @@ const editTable = kind => `<div class="editlist">${editing[kind].map((e, i) => `
   ${[['name', 'Exercise'], ['weight', 'Weight (kg)'], ['reps', 'Reps'], ['sets', 'Sets'], ['note', 'Notes'], ['equipment', 'Equipment'], ['muscles', 'Muscles']].map(([k, l]) =>
     `<label>${l}<input data-edit="${kind}" data-i="${i}" data-k="${k}" ${k === 'sets' ? 'type="number" min="1" max="10"' : ''} value="${esc(e[k])}" ${k === 'equipment' ? `placeholder="${esc(about(e).equipment)}"` : k === 'muscles' ? `placeholder="${esc(about(e).main.join(', '))}"` : ''}></label>`).join('')}
   <button class="quiet" data-act="ex-delete" data-kind="${kind}" data-i="${i}">Remove</button></fieldset>`).join('')}</div>
-  <button data-act="ex-add" data-kind="${kind}">Add exercise</button>`;
+  <button class="second" data-act="ex-add" data-kind="${kind}">Add exercise</button>`;
 
 function planPage() {
   const plan = me().plans[week], first = addDays(state.program.start, (week - 1) * 7);
@@ -390,11 +390,11 @@ function planPage() {
     <label>Warm up<input data-edit="warmup" value="${esc(editing.warmup)}"></label><label>Cool down<input data-edit="cooldown" value="${esc(editing.cooldown)}"></label></section>
     <section><h2>Gym workout</h2>${editTable('gym')}</section><section><h2>Home workout</h2>${editTable('home')}</section>
     <section><h2>Notes</h2><label>One note per line<textarea data-edit="notes" rows="6">${esc(editing.notes.join('\n'))}</textarea></label></section>
-    <div class="actions"><button class="main" data-act="edit-save">Save week ${week}</button><button data-act="edit-cancel">Cancel</button></div>`);
+    <div class="actions"><button class="main" data-act="edit-save">Save week ${week}</button><button class="second" data-act="edit-cancel">Cancel</button></div>`);
   if (!plan) {
     const from = Object.keys(me().plans).map(Number).filter(n => n < week).sort((a, b) => b - a)[0];
     return wrap(`<section><h2>No plan for week ${week} yet</h2><p>When your trainer sends it, start from an earlier week and change what’s different.</p>
-      <div class="actions">${from ? `<button class="main" data-act="copy" data-from="${from}">Start from week ${from}</button>` : ''}<button data-act="blank">Start empty</button></div></section>`);
+      <div class="actions">${from ? `<button class="main" data-act="copy" data-from="${from}">Start from week ${from}</button>` : ''}<button class="second" data-act="blank">Start empty</button></div></section>`);
   }
   return wrap(planView(plan));
 }
@@ -463,7 +463,7 @@ function historyPage(shared) {
   const now = weekOf(clampDate(today()));
   return page(`${esc(me().name)}’s history`, switcher() + stats + (can('workouts') ? programMap() : ''), `${shared ? `<p class="muted note">${esc(me().name)} shares: ${esc(scopeNames(shared.scopes))}. You can look but not change anything.</p>` : ''}${weeks.map(n => `<section><div class="dayhead"><h2>Week ${n}</h2>${shared ? '' : `<button class="main" data-act="share" data-id="${n}">Send summary</button>`}</div>
     <p>${esc(weekFacts(n).slice(can('workouts') ? 0 : 1).join(' · '))}</p>${days.filter(s => weekOf(s) === n).map(s => { const { d, facts } = dayLines(s);
-      return `<article><div class="dayhead"><h3>${pretty(s)}</h3>${shared ? '' : `<button data-act="open" data-date="${s}">Edit day</button>`}</div>
+      return `<article><div class="dayhead"><h3>${pretty(s)}</h3>${shared ? '' : `<button class="second" data-act="open" data-date="${s}">Edit day</button>`}</div>
       ${can('workouts') ? `<p><b>${esc(typeFor(s) || 'No plan')}</b>${workoutDone(s) ? ' ✓ Completed' : ''}</p>` : ''}${checklist(s)}
       ${moodOf(d) ? `<p class="felt">${face(moodOf(d)[2])} Felt ${d.mood}</p>` : ''}${facts.length ? `<p class="muted">${esc(facts.join(' · '))}</p>` : ''}${d.after ? `<p class="diary"><b>After:</b> ${esc(d.after)}</p>` : ''}${d.next ? `<p class="diary"><b>Day after:</b> ${esc(d.next)}</p>` : ''}</article>`; }).join('')}</section>`).join('')
       || '<section><h2>Nothing logged yet</h2><p>' + (shared ? 'Check back after their next workout.' : 'Finish a card on the Training page and it will show up here.') + '</p></section>'}
@@ -474,10 +474,10 @@ function accountPage() {
   const people = Object.entries(state.people), row = (icon, name, note) => `<span class="ico2">${arrow(icon)}</span><span><b>${name}</b>${note ? `<small>${note}</small>` : ''}</span>${arrow('M9 6l6 6-6 6')}`;
   return `<div class="hero"><div class="profile">${buddy(5, 'hue0', 'big-b')}<div><h1>${esc(me().name)}</h1><p>Your account</p></div></div></div><div class="sheet">
     ${people.length > 1 ? `<h2 class="gap">On this phone</h2><ul class="people plain">${people.map(([k, p]) => `<li><button data-act="person" data-id="${esc(k)}" aria-pressed="${k === who}"><span class="avatar">${esc(p.name[0])}</span><span><b>${esc(p.name)}</b><small>${k === who ? 'Showing now' : 'Tap to switch'}</small></span>${k === who ? tick : arrow('M9 6l6 6-6 6')}</button></li>`).join('')}</ul>
-    <div class="actions">${people.filter(([k]) => k !== who).map(([k, p]) => `<button data-act="person-delete" data-id="${esc(k)}">Remove ${esc(p.name)}</button>`).join('')}</div>` : ''}
+    <div class="actions">${people.filter(([k]) => k !== who).map(([k, p]) => `<button class="second" data-act="person-delete" data-id="${esc(k)}">Remove ${esc(p.name)}</button>`).join('')}</div>` : ''}
     <div class="group"><button class="row" data-act="tab" data-tab="circle">${row('M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-3.5 3-5 6-5s6 1.5 6 5M16 4.5a3.2 3.2 0 010 6.2M18 15.2c2 .7 3 2.2 3 4.8', 'My circle', 'Who can see your training')}</button>
       <details class="install"><summary class="row">${row('M8 3h8v18H8zM11 18h2', 'Install on this phone', '')}</summary><div id="install">${installBox()}</div></details>
-      <details><summary class="row">${row('M12 4v11M7 11l5 5 5-5M5 20h14', 'Backup', 'Download or restore your data')}</summary><div class="actions"><button data-act="export">Download backup</button><label class="file">Restore backup<input type="file" id="import" accept=".json,application/json"></label></div></details>
+      <details><summary class="row">${row('M12 4v11M7 11l5 5 5-5M5 20h14', 'Backup', 'Download or restore your data')}</summary><div class="actions"><button class="second" data-act="export">Download backup</button><label class="file">Restore backup<input type="file" id="import" accept=".json,application/json"></label></div></details>
       <button class="row" data-act="sign-out">${row('M14 4H6v16h8M11 12h9M17 8l4 4-4 4', 'Sign out', 'Your data stays safe in your account')}</button></div></div>`;
 }
 
