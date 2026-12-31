@@ -205,8 +205,13 @@ const picture = (a, name) => {
 };
 const cap = s => s && s[0].toUpperCase() + s.slice(1);
 const facts = a => a.equipment || a.main.length ? `<div class="facts"><dl>${a.equipment ? `<dt>Equipment</dt><dd>${esc(a.equipment)}</dd>` : ''}${a.main.length ? `<dt>Main muscles</dt><dd>${esc(cap(a.main.join(', ')))}</dd>` : ''}${a.also.length ? `<dt>Also works</dt><dd>${esc(cap(a.also.join(', ')))}</dd>` : ''}</dl>${bodyMap(a)}</div>` : '';
+// The kg column is put away when there is no weight to show: something you added without one, or a finished
+// exercise where none was typed. “+ kg” brings it back.
+const showKg = new Set();
+const hasKg = w => [w?.kg, w?.kgR].some(o => Object.values(o || {}).some(Boolean));
+const kgAway = (e, w) => !e.weight && !isTry(e) && !showKg.has(e.id) && (!!e.from || setsDone(w) >= e.sets) && !Object.values(me().days).some(d => hasKg(d.work[e.id]));
 function setLog(e, w, a) {
-  const id = esc(e.id), hold = isHold(e.name), kg = !hold && usesWeight(e, a);
+  const id = esc(e.id), hold = isHold(e.name), kg = !hold && usesWeight(e, a) && !kgAway(e, w);
   const field = (k, i, label) => `<input data-work="${k}" data-id="${id}" data-i="${i}" value="${esc(typed(w, k, i))}" placeholder="${esc(expected(w, k, i, planned(e, k)) || hintFor(e, k))}" aria-label="Set ${i + 1} ${label}" ${k.startsWith('kg') ? '' : 'inputmode="numeric"'}>`;
   const done = i => `<button data-act="set" data-id="${id}" data-i="${i}" aria-pressed="${!!w.sets?.[i]}" aria-label="${esc(e.name)} set ${i + 1} done">${tick}</button>`;
   if (isSided(e.name)) return `<table class="log sides"><thead><tr><th>Set</th><th></th>${kg ? '<th>kg</th>' : ''}<th>Reps</th><th>Done</th></tr></thead>${Array.from({ length: e.sets }, (_, i) => `<tbody>${sidesOf(e.name).map(([k, r, side], n) =>
@@ -265,7 +270,7 @@ function tryBody(e, w, a) {
     ${setLog(e, w, a)}${e.sets < 10 ? '<button class="quiet" data-act="set-add">+ Add a set</button>' : ''}
     ${setsDone(w) >= e.sets && !w.tried?.trim() ? '<p role="status">Give it a name to keep it.</p>' : ''}`;
 }
-const keptNote = id => kept === id ? `<p class="kept" role="status">Saved for next gym day <button class="quiet" data-act="unkeep" data-id="${esc(id)}">Undo</button></p>` : '';
+const keptNote = id => kept === id ? `<p class="kept" role="status">${tick}<b>Saved for next gym day</b><button class="quiet" data-act="unkeep" data-id="${esc(id)}">Undo</button></p>` : '';
 // Photos are shrunk before saving, because they sync along with the rest of your data.
 async function addPhoto(id, file) {
   const person = who;
@@ -277,13 +282,18 @@ async function addPhoto(id, file) {
     save(); render();
   } catch (e) { say('That photo couldn’t be used. Try another one.'); }
 }
+// The optional things sit together under the sets.
+function extras(e, w, a) {
+  const id = esc(e.id), away = !isHold(e.name) && usesWeight(e, a) && kgAway(e, w), noPicture = e.from && !a.photo && !me().pics?.[e.id];
+  return `<div class="extras">${away ? `<button class="chip" data-act="kg" data-id="${id}">+ kg</button>` : ''}${noPicture ? `<label class="chip">+ Photo<input type="file" accept="image/*" data-pic="${id}"></label>` : ''}${memo(e.id)}</div>`;
+}
 function exerciseCard(e, d, open) {
   const w = d.work[e.id] || {}, a = about(e), n = Math.min(setsDone(w), e.sets), done = n >= e.sets, id = esc(e.id);
   const spec = isSimple(e.id) ? e.note.split('. ')[0] : done ? workLine(w) : target(e);
-  return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${id}"><button class="cardhead" data-act="card" data-id="${id}" aria-expanded="${open}"><span><b>${esc(isTry(e) ? w.tried || 'Try something new' : e.name)}</b><small>${esc(spec)}</small></span>${ring(n, e.sets)}</button>
-    ${open ? isTry(e) ? `<div class="cardbody">${tryBody(e, w, a)}${memo(e.id)}</div>` : `<div class="cardbody">${keptNote(e.id)}${e.from ? photoBox(e.id, a, e.name) : picture(a, e.name)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : e.note ? `<p>${esc(e.note)}</p>` : ''}
+  return `<li class="sheetcard ${open ? 'open' : ''}" data-card="${id}"><button class="cardhead" data-act="card" data-id="${id}" aria-expanded="${open}"><span><b>${esc(isTry(e) ? w.tried || 'Try something new' : e.name)}</b>${!open ? `<small>${esc(spec)}</small>` : e.reps && !isCount(e.reps) ? `<small>${esc(e.reps)}</small>` : ''}</span>${ring(n, e.sets)}</button>
+    ${open ? isTry(e) ? `<div class="cardbody">${tryBody(e, w, a)}${extras(e, w, a)}</div>` : `<div class="cardbody">${keptNote(e.id)}${e.from && (a.photo || me().pics?.[e.id]) ? photoBox(e.id, a, e.name) : picture(a, e.name)}${isSimple(e.id) ? `<p>${esc(e.note)}</p>` : e.note ? `<p>${esc(e.note)}</p>` : ''}
     ${facts(a)}
-    ${isSimple(e.id) ? `<button class="big" data-act="set" data-id="${id}" data-i="0" aria-pressed="${done}">${tick}${done ? 'Done' : 'Mark done'}</button>` : setLog(e, w, a) + memo(e.id)}</div>` : ''}</li>`;
+    ${isSimple(e.id) ? `<button class="big" data-act="set" data-id="${id}" data-i="0" aria-pressed="${done}">${tick}${done ? 'Done' : 'Mark done'}</button>` : setLog(e, w, a) + extras(e, w, a)}</div>` : ''}</li>`;
 }
 
 const habitList = d => [+d.steps >= state.program.stepGoal, d.water, d.protein, !!(d.after || '').trim()];
@@ -457,7 +467,7 @@ let autoTicked = { key: '', at: 0 };
 function autoTick(el) {
   const { id, work } = el.dataset, i = +el.dataset.i, e = listFor(date, typeFor(date)).find(x => x.id === id);
   if (!e) return;
-  const also = isHold(e.name) ? 'ang' : usesWeight(e, about(e)) ? 'kg' : '';
+  const also = isHold(e.name) ? 'ang' : usesWeight(e, about(e)) && !kgAway(e, getDay(date).work[id]) ? 'kg' : '';
   // A one-leg-at-a-time set needs both legs before it ticks.
   const w = workEntry(id), sides = sidesOf(e.name).map(([k, r]) => ({ key: also === 'kg' ? k : also, reps: r }));
   const values = sides.map(x => x.key && (typed(w, x.key, i) || expected(w, x.key, i, planned(e, x.key))));
@@ -495,6 +505,7 @@ const actions = {
     openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; if (isTry(e)) { openId = e.id; keepTried(); } save(); },
   card: b => { const list = resultsOn(date) ? resultCards(date) : listFor(date, typeFor(date)); openId = current(list, getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
   'set-add': () => { const w = workEntry('free-choice'); w.extra = (w.extra || 0) + 1; openId = 'free-choice'; save(); },
+  kg: b => { showKg.add(b.dataset.id); openId = b.dataset.id; },
   unkeep: b => { unkeep(b.dataset.id); save(); },
   memo: b => { memoOpen = b.dataset.id; },
   mood: b => { const d = editDay(date); d.mood = d.mood === b.dataset.id ? '' : b.dataset.id; save(); }, // tap again to clear
