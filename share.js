@@ -187,7 +187,8 @@ function watchInvite() {
 const usual = role => role === 'trainer' ? SCOPES.map(s => s[0]) : ['workouts', 'habits'];
 function chooseFor(email) {
   closeCircle(); if (!myShares.some(m => m.viewer_email === email)) return;
-  setKnown(known().filter(e => e !== email)); circleView = { choose: email, role: 'partner' }; drafts[email] = usual('partner'); showNew();
+  const m = myShares.find(x => x.viewer_email === email), role = m.role;
+  setKnown(known().filter(e => e !== email)); circleView = { choose: email, role }; drafts[email] = justStarted(m) ? usual(role) : [...m.scopes]; showNew();
 }
 function choosePage() {
   const { choose: email, role } = circleView, p = circle().find(x => x.email === email); if (!p) { closeCircle(); return circlePage(); }
@@ -260,7 +261,7 @@ const shareActions = {
   },
   'share-back': b => {
     const p = circle().find(x => x.email === b.dataset.id), scopes = drafts[p.email]; closeCircle(); setKnown([...known(), p.email]);
-    changeShare(async () => { await api('shares', { method: 'POST', body: JSON.stringify({ viewer_email: p.email, name: p.name.slice(0, 40), role: 'partner', person: who, scopes }) }); say(`${p.name} can now see what you chose.`); }, 'That didn’t work. Please try again.');
+    changeShare(async () => { await rpc('share_back', { their_email: p.email, person: who, scopes }); say(`${p.name} can now see what you chose.`); }, 'That didn’t work. Please try again.');
   },
   invite: () => { closeCircle(); circleView = { invite: true }; getCode(); watchInvite(); },
   'code-retry': () => { getCode(); },
