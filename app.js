@@ -29,6 +29,9 @@ const openRows = new Set(); // rows opened on the History page
 const me = () => state.people[who];
 let tab = 'training', date = null, week = 1;
 let syncing = null, again = false, timer = 0, stale = false, stored = true;
+// Each save leaves a mark under this device's name, to tell later that it arrived even if the reply didn't.
+const DEVICE = 'training-device', device = localStorage.getItem(DEVICE) || newId();
+try { localStorage.setItem(DEVICE, device); } catch (e) { /* storage full: a new name next time */ }
 
 function say(text) { const m = document.getElementById('message'); m.textContent = text; m.hidden = !text; }
 const status = text => { document.getElementById('sync').textContent = text; };
@@ -66,13 +69,15 @@ function sync() {
         const [row] = await rows('select=rev,data');
         if (gone()) return false; // signed out while this was on its way
         if (!row || !valid(row.data)) throw Error('no data');
-        if (pending && same(row.data, pending)) base = pending;
+        // It arrived if the server holds it, or holds its mark because someone else has saved on top since.
+        if (pending && (same(row.data, pending) || (pending.saves?.[device] && row.data.saves?.[device] === pending.saves[device]))) base = pending;
         pending = null;
         if (row.rev !== rev || !state) {
           const merged = state ? merge(base, state, row.data) : row.data;
           base = clone(row.data); rev = row.rev; useState(clone(merged)); keep();
         }
         if (same(state, base)) { if (again) continue; status('Synced'); return true; }
+        (state.saves ||= {})[device] = newId();
         const sent = clone(state);
         pending = sent; keep();
         const done = await rows(`rev=eq.${rev}`, { method: 'PATCH', body: JSON.stringify({ rev: rev + 1, data: sent, updated_at: new Date().toISOString() }) });
