@@ -237,8 +237,8 @@ function memo(id) {
   if (memoOpen === id) return `<textarea class="memo" data-memo="${esc(id)}" rows="3" maxlength="500" aria-label="Note">${esc(text)}</textarea>`;
   return text ? `<button class="memo" data-act="memo" ${at}>${esc(text)}</button>` : `<button class="memo empty" data-act="memo" ${at}>+ Note</button>`;
 }
-// “Try something new” is logged like any exercise. Once it has a name and every set is ticked, it is kept as its own
-// exercise on that day and later gym days, and the card is empty again.
+// “Try something new” is logged like any exercise, and its sets, kg and unit are set up there. Once it has a name and a
+// ticked set, and you move off the card, it is kept as its own exercise on that day and later gym days.
 const isTry = e => e.id === 'free-choice';
 let kept = ''; // the exercise just kept, which can still be undone
 // Tapping the picture adds or changes your own photo; the label sits on top of it.
@@ -246,12 +246,13 @@ function photoBox(key, a, alt) {
   const say = me().pics?.[key] ? 'Change photo' : 'Add a photo';
   return `<label class="slot">${picture(a, alt)}<span class="photo-tag">${say}</span><input type="file" accept="image/*" data-pic="${esc(key)}" aria-label="${say}"></label>`;
 }
-function keepTried() {
-  const d = me().days[date], w = d?.work['free-choice'], e = listFor(date, typeFor(date)).find(isTry), name = w?.tried?.trim();
-  if (!e || !name || setsDone(w) < e.sets) return false;
-  const first = k => Object.values(w[k] || {}).find(Boolean) || '', id = newId();
-  const added = { id, name, sets: e.sets, unit: e.unit, reps: first('rp'), weight: first('kg'), note: '', from: date };
-  for (const [n, plan] of Object.entries(me().plans)) if (+n >= weekOf(date)) {
+// The same id wherever it is saved from, so two devices can’t add it twice.
+function keepTried(day) {
+  const d = me().days[day], w = d?.work['free-choice'], e = listFor(day, typeFor(day)).find(isTry), name = w?.tried?.trim();
+  if (!e || !name || !setsDone(w)) return false;
+  const first = k => Object.values(w[k] || {}).find(Boolean) || '', id = `own-${day}-${encodeURIComponent(name.toLowerCase())}`;
+  const added = { id, name, sets: e.sets, unit: e.unit, reps: first('rp'), weight: first('kg'), note: '', from: day };
+  for (const [n, plan] of Object.entries(me().plans)) if (+n >= weekOf(day) && !plan.gym.some(x => x.id === id)) {
     const at = plan.gym.findIndex(isTry);
     plan.gym.splice(at < 0 ? plan.gym.length : at, 0, clone(added));
   }
@@ -260,10 +261,10 @@ function keepTried() {
   delete d.work['free-choice'];
   showKg.delete('free-choice');
   for (const all of [me().pics, me().memos]) {
-    const from = all === me().pics ? `try-${date}` : 'free-choice';
+    const from = all === me().pics ? `try-${day}` : 'free-choice';
     if (all?.[from]) { all[id] = all[from]; delete all[from]; }
   }
-  kept = openId = id;
+  kept = id;
   return true;
 }
 // Taking it off the plan again. What was logged stays in History.
@@ -276,7 +277,7 @@ function tryBody(e, w, a) {
   const key = `try-${date}`;
   return `<input class="tryname" data-try value="${esc(w.tried)}" maxlength="60" placeholder="What are you trying?" aria-label="Exercise name" autocomplete="off">
     ${me().pics?.[key] ? photoBox(key, { id: key }, w.tried || 'your exercise') : addPhotoChip(key)}${setLog(e, w, a)}
-    ${setsDone(w) >= e.sets && !w.tried?.trim() ? '<p role="status">Give it a name to keep it.</p>' : ''}`;
+    ${setsDone(w) && !w.tried?.trim() ? '<p role="status">Give it a name to keep it.</p>' : ''}`;
 }
 const keptNote = id => kept === id ? `<p class="kept" role="status">${tick}<b>Saved for next gym day</b><button class="quiet" data-act="unkeep" data-id="${esc(id)}">Undo</button></p>` : '';
 // Photos are shrunk before saving, because they sync along with the rest of your data.
@@ -291,22 +292,20 @@ async function addPhoto(id, file) {
   } catch (e) { say('That photo couldn’t be used. Try another one.'); }
 }
 function changeSets(id, by) {
-  const w = workEntry(id), fit = n => Math.min(10, Math.max(1, n));
-  let n;
-  if (id === 'free-choice') w.extra = (n = fit(1 + (w.extra || 0) + by)) - 1;
-  else for (const plan of Object.values(me().plans)) for (const e of plan.gym) if (e.id === id) e.sets = n = fit(+e.sets + by);
+  const w = workEntry(id), n = Math.min(10, Math.max(1, 1 + (w.extra || 0) + by));
+  w.extra = n - 1;
   // Taking a set off also drops anything typed in it.
   if (by < 0) { w.sets.length = Math.min(w.sets.length, n); for (const k of ['kg', 'rp']) delete w[k]?.[n]; }
-  openId = id; keepTried(); save();
+  openId = id; save();
 }
 // A photo says what the exercise is, so it is added up top with the name. The row under the sets is for doing it.
 const addPhotoChip = key => `<div class="extras top"><label class="chip">+ Photo<input type="file" accept="image/*" data-pic="${esc(key)}"></label></div>`;
 // The optional things sit together under the sets.
 function extras(e, w, a) {
   const id = esc(e.id), away = !isHold(e.name) && usesWeight(e, a) && kgAway(e, w);
-  // Sets can be changed on the card, and on a new exercise for the day it was saved, so earlier days are never altered.
-  const sets = isTry(e) || e.from === date ? `${e.sets < 10 ? `<button class="chip" data-act="set-add" data-id="${id}">+ Set</button>` : ''}${e.sets > 1 ? `<button class="chip" data-act="set-remove" data-id="${id}">− Set</button>` : ''}` : '';
-  return `<div class="extras">${sets}${away ? `<button class="chip" data-act="kg" data-id="${id}">+ kg</button>` : ''}${memo(e.id)}</div>`;
+  // A kept exercise was set up on the try card, so from then on it only has its note. The Plan tab changes the rest.
+  const sets = isTry(e) ? `${e.sets < 10 ? `<button class="chip" data-act="set-add" data-id="${id}">+ Set</button>` : ''}${e.sets > 1 ? `<button class="chip" data-act="set-remove" data-id="${id}">− Set</button>` : ''}` : '';
+  return `<div class="extras">${sets}${away && !e.from ? `<button class="chip" data-act="kg" data-id="${id}">+ kg</button>` : ''}${memo(e.id)}</div>`;
 }
 function exerciseCard(e, d, open) {
   const w = d.work[e.id] || {}, a = about(e), n = Math.min(setsDone(w), e.sets), done = n >= e.sets, id = esc(e.id);
@@ -474,6 +473,8 @@ function render() {
   document.querySelector('nav').hidden = !ready;
   const chip = document.getElementById('who'); chip.hidden = !ready; if (ready) chip.innerHTML = `${buddy(5, 'hue0', 'chip-b')}${esc(me().name)}`;
   if (!ready) { document.getElementById('app').innerHTML = session() ? page('Loading your plan…', '', '') : loginPage(); return; }
+  // Anything tried and no longer open becomes its own exercise, also after the app was closed on it.
+  for (const day of Object.keys(me().days)) if (!(day === date && openId === 'free-choice') && keepTried(day)) save();
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   document.getElementById('app').innerHTML = { training: trainingPage, plan: planPage, history: () => sharer() ? sharedPage(sharer()) : historyPage(), circle: circlePage, account: accountPage }[tab]();
 }
@@ -500,7 +501,7 @@ function autoTick(el) {
   w.sets[i] = on;
   if (on) { sides.forEach((x, n) => { if (x.key) (w[x.key] ||= {})[i] = values[n]; }); autoTicked = { key: `${date} ${id} ${i}`, at: Date.now() }; }
   if (setsDone(w) < e.sets) openId = id; else openId = undefined;
-  if (isTry(e)) { openId = id; if (keepTried()) { save(); stale = true; return; } }
+  if (isTry(e)) openId = id;
   save();
   // Update in place so the next field keeps its focus; the page redraws once typing is finished.
   const card = el.closest('[data-card]');
@@ -525,7 +526,7 @@ const actions = {
     const e = listFor(date, typeFor(date)).find(x => x.id === b.dataset.id);
     if (on && !isSimple(e.id)) { for (const [k, r] of sidesOf(e.name)) { (w[k] ||= {})[i] ||= expected(w, k, i, planned(e, k)); (w[r] ||= {})[i] ||= expected(w, r, i, planned(e, 'rp')); } if (isHold(e.name)) (w.ang ||= {})[i] ||= expected(w, 'ang', i, planned(e, 'ang')); }
     // Finishing the last set moves on to the next card; anything else keeps this one open.
-    openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; if (isTry(e)) { openId = e.id; keepTried(); } save(); },
+    openId = setsDone(w) >= e.sets && before < e.sets ? undefined : e.id; if (isTry(e)) openId = e.id; save(); },
   card: b => { const list = resultsOn(date) ? resultCards(date) : listFor(date, typeFor(date)); openId = current(list.filter(e => !isTry(e)), getDay(date)) === b.dataset.id ? '' : b.dataset.id; },
   'set-add': b => changeSets(b.dataset.id, 1),
   'set-remove': b => changeSets(b.dataset.id, -1),
@@ -632,8 +633,6 @@ document.addEventListener('change', async ev => {
     for (const plan of Object.values(me().plans)) for (const e of plan.gym) if (e.id === counted && e.from) { e.unit = w.unit; e.reps = w.planReps = ''; }
     openId = counted; save(); render();
   }
-  // Naming it last is the other way to finish. The page redraws once focus has left the field.
-  if ('try' in ev.target.dataset && keepTried()) { save(); stale = true; }
   const forId = ev.target.dataset.pic;
   if (forId && ev.target.files[0]) addPhoto(forId, ev.target.files[0]);
   if (ev.target.id === 'week') { if (leaveEdit()) week = +ev.target.value; render(); }
