@@ -153,7 +153,8 @@ function planForMe(plan) {
       const mine = own.find(x => !used.has(x.id) && x.name.trim().toLowerCase() === e.name.trim().toLowerCase()), was = mine ? setsOf(mine) : [];
       const id = mine ? mine.id : newId(), rest = restOf(e); used.add(id);
       const x = { id, name: mine ? mine.name : e.name, weight: '', reps: '', sets: 1, note: mine ? noteOf(mine) : '' };
-      if (rest != null) x.rest = rest; if (['reps', 'sec', 'min'].includes(e.unit)) x.unit = e.unit; for (const k of ['equipment', 'muscles']) if (mine?.[k]) x[k] = mine[k];
+      if (rest != null) x.rest = rest; const written = /\d\s*(s|min)(?:ec(?:ond)?s?|ute?s?|s)?\b/i.exec(e.reps)?.[1].toLowerCase(), unit = ['reps', 'sec', 'min'].includes(e.unit) ? e.unit : written && (written === 's' ? 'sec' : 'min'); // “30 sec” stays seconds
+      if (unit) x.unit = unit; for (const k of ['equipment', 'muscles']) if (mine?.[k]) x[k] = mine[k];
       packSets(x, setsOf(e).map((s, i) => ({ weight: String((was[i] || was.at(-1))?.weight ?? ''), reps: onlyReps(s.reps, e.name) })));
       return x;
     });
@@ -389,10 +390,14 @@ async function sendPlan() {
     dropDraft(job.owner, job.week); const name = edName(), failed = [];
     // Kept as a draft until it has really gone, so nothing is lost if this stops halfway.
     for (const o of also) setDraft(draftKey(o.owner, o.week), o.draft = { plan: o.plan, base: null, doc: null, asks: {}, unread: [], okay: [], from: null, at: Date.now() });
-    for (const o of also) try { await rpc('trainer_send_plan', { owner_id: o.owner, week: o.week, plan: o.plan, base: null, local_day: today() }); dropDraft(o.owner, o.week); } catch (e) { failed.push(o); pushDraft(o.owner, o.week, o.draft); }
+    for (const o of also) try { await rpc('trainer_send_plan', { owner_id: o.owner, week: o.week, plan: o.plan, base: null, local_day: today() }); dropDraft(o.owner, o.week); } catch (e) {
+      // Without permission, or with a plan already there, a draft would be no use.
+      o.why = { 'data 403': 'They no longer let you write their plan.', 'data 409': 'They already have a plan for that week.' }[e.message];
+      failed.push(o); if (o.why) dropDraft(o.owner, o.week); else pushDraft(o.owner, o.week, o.draft);
+    }
     const got = also.filter(o => !failed.includes(o)), sameWeek = got.every(o => o.week === job.week);
     await loadShares(true);
-    if (ed === job) { ed = null; tv = { ...tv, owner: job.owner, sub: 'plans', open: String(job.week), all: false, sent: first || also.length ? `${sameWeek ? `Week ${job.week}` : 'Plan'} sent to ${namesOf([name, ...got.map(o => o.name)])}` : `Changes sent to ${name}`, unsent: [...failed.map(o => ({ name: o.name, text: `Week ${o.week} is kept as a draft in their plans.` })), ...missed] }; toTop = true; }
+    if (ed === job) { ed = null; tv = { ...tv, owner: job.owner, sub: 'plans', open: String(job.week), all: false, sent: first || also.length ? `${sameWeek ? `Week ${job.week}` : 'Plan'} sent to ${namesOf([name, ...got.map(o => o.name)])}` : `Changes sent to ${name}`, unsent: [...failed.map(o => ({ name: o.name, text: o.why || `Week ${o.week} is kept as a draft in their plans.` })), ...missed] }; toTop = true; }
   } catch (e) {
     job.busy = false; if (ed !== job) return;
     if (e.message === 'data 409') { await loadShares(true); inEd(() => { const now = me().plans[job.week]; pop = { k: 'clash', list: planDiff(job.base || blankPlan(), now ? bare(now) : blankPlan()) }; }); }
