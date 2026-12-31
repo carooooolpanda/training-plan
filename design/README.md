@@ -51,6 +51,11 @@ Then:
 
 Only the owner's yes moves something out of `proposed`.
 
+## Who helps
+
+- `experience-designer`: advice on flows, layout and illustration before building. It advises only.
+- `design-reviewer`: checks built changes before publishing.
+
 ## The automatic check
 
 Turn the commit gate on once in every fresh copy of the repository: `git config core.hooksPath .githooks`.
