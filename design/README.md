@@ -5,11 +5,11 @@ The code is the source of truth. There is no separate design file to keep in ste
 | What | Where |
 |---|---|
 | Colours, corner radii, type sizes, weights | `tokens.css` |
-| Component styles | `style.css` |
+| Component styles | `style.css`; the plan editor and trainer pages in `trainer.css`, under `.tr` |
 | Component list: purpose, classes, example, status | `design/components.json` |
 | Gallery (every component, drawn live) | `design/index.html` |
 | Automatic check | `node design/check.cjs` |
-| Screens agreed but not built | `design/agreed.md` |
+| How the trainer screens were mapped to components | `design/agreed.md` |
 
 ## Rules
 
@@ -69,8 +69,8 @@ It cannot judge everything. Duplicate components, classes passed into a helper a
 
 Kept as they are, because changing them changes how the app looks. Each needs a picture and a yes.
 
-- 16 type sizes, several almost identical (0.80, 0.82 and 0.85rem; 1.15 and 1.2rem).
+- 18 type sizes, several almost identical (0.80, 0.82 and 0.85rem; 1.15 and 1.2rem).
 - 14 corner radii (28 and 30px, 22 and 24px are hard to tell apart).
-- 7 weights between 400 and 700.
+- 8 weights between 400 and 700.
 - Spacing is not tokenised yet. New work should use steps of 4px: 4, 8, 12, 16, 20, 24.
 - Four button looks overlap: primary, mark-done outline, full-width, link button.

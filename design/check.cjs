@@ -8,7 +8,7 @@ process.on('uncaughtException', e => { console.error('Design system check crashe
 const read = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
 const problems = [], bad = (file, line, text) => problems.push(`${file}${line ? ':' + line : ''}  ${text}`);
 const SKIP_DIRS = ['.git', '.claude', '.githooks', 'design', 'node_modules', 'art', 'font'];
-const VENDOR = ['qr.js', 'jsqr.js'];            // third-party code
+const VENDOR = ['qr.js', 'jsqr.js', 'pdf/pdf.min.mjs', 'pdf/pdf.worker.min.mjs'];   // third-party code, by exact path
 const LOCAL_VARS = ['under', 'body'];           // set per component inside style.css
 const IDS = ['message', 'who', 'sync', 'install', 'app'];   // page landmarks. New styling uses registered classes
 const files = (dir = '') => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(d =>

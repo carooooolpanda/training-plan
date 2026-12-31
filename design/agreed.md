@@ -1,6 +1,6 @@
-# Agreed trainer screens, not built yet
+# Agreed trainer screens
 
-Assessed from the agreed mockups against the live components. The mockups' CSS is not to be copied: build each item with `tokens.css`, then add it to `components.json`.
+Assessed from the agreed mockups against the live components. Built in `trainer.css` with `tokens.css`; every item below is in `components.json` as `agreed`, and becomes `live` when it is published.
 
 ## Text styles
 
@@ -12,7 +12,7 @@ Assessed from the agreed mockups against the live components. The mockups' CSS i
 | Row names, values, buttons | 16px, 600 | `--fs-100`, `--fw-semi` |
 | Small text | 14.4px, 450, muted | `--fs-90`, new: `--fw-small` 450 |
 
-Only `--fs-125` and `--fw-small` are new.
+Tokens added while building: `--fs-125`, `--fs-190` (the number in a stepper), `--fw-small`, `--line` (row divider), `--backdrop` (behind a pop-up).
 
 ## Use as it is
 Activity log table (Set log), form cards (Section card + Field), section labels and read-only text, note box in a card (Habit tiles textarea), stacked summary numbers (Stat tiles).
@@ -45,8 +45,8 @@ Activity log table (Set log), form cards (Section card + Field), section labels 
 | Sticky send bar | No pinned action inside a page |
 | Search field and picture grid | No search exists |
 
-## Settle before building
+## Settled
 - **Secondary button:** settled, ink outline (`class="second"`), chosen by the owner.
-- **Selected role card:** live is lilac, the mockups use ink.
+- **Selected role card:** stays lilac, as it is live.
 - **Colours:** use existing tokens for the near-copies in the mockups: danger `#a3180f` to `--danger`, `#ffe27a` to `--lemon`, `#17151c` to `--ink`, `#5d5a68` to `--muted`.
-- **Still to decide as tokens:** pop-up backdrop, row divider, current-week highlight, empty-day and grey-tag fills.
+- **Other fills:** the current week and grey tags use `--grey`, empty days `--page`.

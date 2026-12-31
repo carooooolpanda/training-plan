@@ -38,6 +38,8 @@
   --shade-1: #1d1d1f22;
   --shade-2: #1d1d1f26;
   --shadow: #1d1d1f40;
+  --line: #1d1d1f14;
+  --backdrop: #1d1d1f99;
 
   /* Mood faces */
   --mood-5: #ff8cc3;
@@ -74,15 +76,18 @@
   --fs-105: 1.05rem;
   --fs-115: 1.15rem;
   --fs-120: 1.2rem;
+  --fs-125: 1.25rem;
   --fs-130: 1.3rem;
   --fs-140: 1.4rem;
   --fs-165: 1.65rem;
+  --fs-190: 1.9rem;
   --fs-300: 3rem;
   --fs-12px: 12px;
   --fs-16px: 16px;
 
   /* Type weight */
   --fw-regular: 400;
+  --fw-small: 450;
   --fw-medium: 500;
   --fw-semi: 600;
   --fw-display: 620;

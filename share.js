@@ -6,6 +6,7 @@ const SCOPES = [['workouts', 'Workouts', 'Plan, weights, reps, times', 'M4 12h2M
 const LEVELS = [['workouts', 'Workouts', 'Plan, weights, reps, times', ['workouts']], ['habits', 'Workouts + habits', 'Also steps, water, protein', ['workouts', 'habits']],
   ['all', 'Everything', 'Also mood, notes, assessments', SCOPES.map(s => s[0])]];
 const INVITE = 'training-invite', MYCODE = 'training-my-code', KNOWN = 'training-known', FACES = ['hue1', 'hue2', 'hue3', 'hue4', 'hue5'];
+let sharesLoaded = 0; // 1 once the list has arrived, -1 if it couldn’t
 let myShares = [], sharedWithMe = [], viewing = null, sharesAt = 0, confirmed = [], edits = 0, unsent = [];
 let circleView = null, joining = null, connected = null, drafts = {}, customFor = '', watching = 0;
 
@@ -16,22 +17,24 @@ async function loadShares(force) {
   if (!session() || !state || waiting || (!force && Date.now() - sharesAt < 15000)) return;
   sharesAt = Date.now(); const user = session().user, at = edits;
   try {
-    const [own, others] = await Promise.allSettled([api('shares?select=viewer_email,name,role,scopes,person&order=created_at'), rpc('shared_with_me')]);
+    const [own, others] = await Promise.allSettled([api('shares?select=viewer_email,name,role,scopes,person,can_plan&order=created_at'), rpc('shared_with_me')]);
     if (own.status !== 'fulfilled') throw own.reason;
     const mine = own.value;
     if (session()?.user !== user || waiting || edits !== at) return;
     const ok = others.status === 'fulfilled' ? others.value.flatMap(usable) : sharedWithMe, changed = !same(mine, myShares) || !same(ok, sharedWithMe);
     confirmed = clone(mine); myShares = mine; sharedWithMe = ok; if (readJson(KNOWN)?.user !== user) setKnown(mine.map(m => m.viewer_email)); showNew(); if (viewing && !sharer()) viewing = null;
-    if (changed && (tab === 'history' || tab === 'circle') && !editing) refresh();
+    sharesLoaded = 1; if (others.status === 'fulfilled') openOnClients(user);
+    loadDrafts().then(() => { if (tab === 'circle' && !ed && !pop) refresh(); }, () => {});
+    if (changed && (tab === 'history' || tab === 'circle') && !ed && !pop) refresh();
     return true;
-  } catch (e) { sharesAt = 0; /* offline: keep what we have */ }
+  } catch (e) { sharesAt = 0; if (!sharesLoaded) { sharesLoaded = -1; if (tab === 'circle' && circleTab === 'clients') refresh(); } /* offline: keep what we have */ }
 }
 // Someone else’s name and numbers are cut to what this app could have made, so they can’t break the page.
 // A record that still can’t be read leaves out that one person only.
 function usable(s) { try { return validPerson(s.person) && validProgram(s.program) ? [tidy(s)] : []; } catch (e) { return []; } }
 function tidy(s) {
   s.person.name = String(s.person.name).slice(0, 40);
-  for (const plan of Object.values(s.person.plans)) for (const list of [plan.gym, plan.home]) for (const e of list.filter(isObj)) e.sets = Math.min(10, Math.max(1, parseInt(e.sets) || 1));
+  for (const plan of Object.values(s.person.plans).flatMap(p => [p, ...(Array.isArray(p.old) ? p.old.map(o => o?.plan).filter(isObj) : [])])) for (const list of [plan.gym, plan.home]) for (const e of list.filter(isObj)) e.sets = Math.min(10, Math.max(1, parseInt(e.sets) || 1));
   for (const day of Object.values(s.person.days)) for (const w of Object.values(day.work).filter(isObj)) { if (w.extra) w.extra = Math.min(9, +w.extra || 0); if (w.sets) w.sets = Array.isArray(w.sets) ? w.sets.slice(0, 10) : []; }
   return s;
 }
@@ -47,15 +50,15 @@ function showNew() {
 }
 const rpc = (name, args = {}) => api('rpc/' + name, { method: 'POST', body: JSON.stringify(args) });
 function closeCircle() { circleView = connected = null; drafts = {}; customFor = ''; clearInterval(watching); }
-function forgetShares() { myShares = []; sharedWithMe = []; viewing = joining = null; sharesAt = 0; closeCircle(); showNew(); }
+function forgetShares() { myShares = []; sharedWithMe = []; viewing = joining = null; sharesAt = sharesLoaded = 0; circleTab = ''; closeCircle(); showNew(); }
 
 // Draw from someone else's data. Nothing is saved while it is swapped in.
-function as(s, draw) {
+function swap(s, run) {
   const mine = [state, who];
-  try { state = { ...state, program: s.program, people: { them: s.person } }; who = 'them'; return draw(); }
-  catch (e) { return ''; }
+  try { state = { ...state, program: s.program, people: { them: s.person } }; who = 'them'; return run(); }
   finally { [state, who] = mine; }
 }
+function as(s, draw) { try { return swap(s, draw); } catch (e) { return ''; } }
 const switcher = () => sharedWithMe.length ? `<div class="chips" role="group" aria-label="Whose history">${[['', 'You'], ...sharedWithMe.map(s => [s.owner, s.person.name])].map(([id, n]) =>
   `<button data-act="view" data-id="${esc(id)}" aria-pressed="${(viewing || '') === id}">${esc(n)}</button>`).join('')}</div>` : '';
 const sharedPage = s => as(s, () => historyPage(s)) || page(esc(s.person.name), switcher(), '<section><p>This history couldn’t be shown. Try again later.</p></section>');
@@ -71,20 +74,20 @@ const buddy = (n, hue, size) => `<span class="buddy ${hue} ${size || ''}">${face
 const has = (p, k) => !!p.inc?.scopes.includes(k);
 // How much of today is done, from 0 to 1, for whoever is swapped in.
 function todayDone() {
-  const s = today(), type = typeFor(s), d = getDay(s), list = listFor(s, type).filter(e => e.id !== 'free-choice');
-  const sets = list.reduce((n, e) => n + +e.sets, 0), done = list.reduce((n, e) => n + Math.min(setsDone(d.work[e.id]), +e.sets), 0);
+  const s = today(), type = typeFor(s), d = getDay(s), list = listFor(s).filter(e => e.id !== 'free-choice');
+  const sets = list.reduce((n, e) => n + +e.sets, 0), done = list.reduce((n, e) => n + Math.min(doneSets(e, d), +e.sets), 0);
   return { type, part: type === 'Rest' || workoutDone(s) ? 1 : sets ? done / sets : 0 };
 }
 function weekDone() {
   const n = weekOf(clampDate(today())), days = DAYS.map((_, i) => addDays(state.program.start, (n - 1) * 7 + i)).filter(s => typeFor(s) && typeFor(s) !== 'Rest');
   return { all: days.length, done: days.filter(workoutDone).length };
 }
-const dayName = type => type === 'Gym' || type === 'Home' ? type.toLowerCase() + ' day' : type === 'Pilates' ? type : (type || 'a workout').toLowerCase();
+const dayName = type => type === 'Gym' || type === 'Home' || type === 'Activity' ? type.toLowerCase() + ' day' : type === 'Pilates' ? type : (type || 'a workout').toLowerCase();
 const ago = s => s === today() ? 'Today' : s === addDays(today(), -1) ? 'Yesterday' : pretty(s, { weekday: 'long', day: 'numeric', month: 'short' });
 function news(p) {
   return as(p.inc, () => dayEntries().filter(s => s <= today() && s >= addDays(today(), -14)).flatMap(s => {
-    const d = me().days[s], type = typeFor(s), n = Object.entries(d.work).filter(([k, w]) => !isSimple(k) && setsDone(w)).length, out = [], count = n ? `${n} ${n === 1 ? 'exercise' : 'exercises'} · ` : '';
-    if (type !== 'Rest' && has(p, 'workouts') && (workoutDone(s) || n)) out.push({ s, p, text: `${workoutDone(s) ? 'finished' : 'started'} ${dayName(type).replace(/^(gym|home) day$/, 'a $1 workout').replace(/^assessment$/, 'an assessment')}`, note: count + ago(s) });
+    const d = me().days[s], type = typeFor(s), n = Object.entries(d.work).filter(([k, w]) => !isSimple(k) && !k.startsWith('act-') && setsDone(w)).length, out = [], count = n ? `${n} ${n === 1 ? 'exercise' : 'exercises'} · ` : '';
+    if (type !== 'Rest' && has(p, 'workouts') && (workoutDone(s) || n)) out.push({ s, p, text: `${workoutDone(s) ? 'finished' : 'started'} ${dayName(type).replace(/^(gym|home) day$/, 'a $1 workout').replace(/^assessment$/, 'an assessment').replace(/^activity day$/, 'an activity')}`, note: count + ago(s) });
     if (has(p, 'habits') && +d.steps >= state.program.stepGoal) out.push({ s, p, text: `walked ${(+d.steps).toLocaleString()} steps`, note: ago(s) });
     return out;
   })) || [];
@@ -96,20 +99,23 @@ function circlePage() {
   if (connected) return page(connected.title, '', `<p>${esc(connected.text)}</p><button class="main wide-btn" data-act="circle-home">See my circle</button>`).replace('<div class="hero">', `<div class="hero party">${partyFaces(connected.hue)}`);
   if (circleView?.invite) return invitePage();
   if (circleView?.choose) return choosePage();
-  const everyone = circle(), one = circleView?.person && everyone.find(p => p.email === circleView.person);
+  const all0 = circle(), one = circleView?.person && all0.find(p => p.email === circleView.person);
   if (one) return personPage(one);
+  // People you train have their own tab, away from buddies.
+  const clients = all0.filter(p => p.inc?.role === 'trainer'), everyone = all0.filter(p => p.inc?.role !== 'trainer' || p.out), unread = !clients.length && circleTab === 'clients' && sharesLoaded < 1, training = unread || clients.length && (circleTab || (everyone.length ? 'buddies' : 'clients')) === 'clients';
+  const due = clients.filter(p => as(p.inc, () => me().canPlan && needs(p.inc.owner).length)).length;
   const pal = (id, n, hue, part, name, note) => `<li><button data-act="${id ? 'circle-person' : 'tab'}" ${id ? `data-id="${esc(id)}"` : 'data-tab="training"'}><span class="halo"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="38"/>${part ? `<circle class="v" cx="42" cy="42" r="38" pathLength="100" stroke-dasharray="${part * 100} 100" transform="rotate(-90 42 42)"/>` : ''}</svg>${buddy(n, hue)}</span><b>${esc(name)}</b><small>${esc(note)}</small></button></li>`;
   const label = t => t.type ? (t.type === 'Rest' ? 'Rest day' : t.part === 1 ? 'Done!' : cap(dayName(t.type))) : 'No plan yet', mine = todayDone();
   const pals = everyone.map(p => { const t = has(p, 'workouts') ? as(p.inc, todayDone) : null; return pal(p.email, t?.part === 1 ? 5 : 4, p.hue, t?.part || 0, p.name, t ? label(t) : p.role === 'Trainer' ? 'Trainer' : p.inc ? 'Sharing' : p.out.scopes.length ? 'Can see you' : 'Nothing shared'); });
   const team = [weekDone(), ...everyone.filter(p => has(p, 'workouts') && p.inc.role === 'partner').map(p => as(p.inc, weekDone)).filter(Boolean)];
   const all = team.reduce((n, t) => n + t.all, 0), done = team.reduce((n, t) => n + t.done, 0), left = all - done;
   const goal = all ? `<div class="goal"><div class="dayhead"><h2>This week${team.length > 1 ? ', together' : ''}</h2><b>${done} of ${all}</b></div><div class="blocks" aria-hidden="true">${team.map((t, i) => `<i class="who${i % 4}"></i>`.repeat(t.done)).join('')}${'<i></i>'.repeat(left)}</div><p>${left ? `${left} ${left === 1 ? 'workout' : 'workouts'} to go. You’ve got this!` : 'Every workout done. Amazing week!'}</p></div>` : '';
-  const feed = everyone.filter(p => p.inc).flatMap(news).sort((a, b) => b.s.localeCompare(a.s)).slice(0, 12);
+  const feed = everyone.filter(p => p.inc && p.inc.role !== 'trainer').flatMap(news).sort((a, b) => b.s.localeCompare(a.s)).slice(0, 12);
   const waitingFor = newPeople().map(m => `<section class="lilac"><h2>${esc(m.name)} joined!</h2><p>They can see your workouts. Want to share more?</p><button class="main" data-act="choose" data-id="${esc(m.viewer_email)}">Choose what ${esc(m.name)} sees</button></section>`).join('');
   return page('My circle', `<ul class="pals plain">${pal('', mine.part === 1 ? 5 : 4, 'hue0', mine.part, 'You', label(mine))}${pals.join('')}<li><button data-act="invite"><span class="halo add">${arrow('M12 5v14M5 12h14')}</span><b>Add</b><small>&nbsp;</small></button></li></ul>`,
-    `${waitingFor}${goal}${!everyone.length ? '<section class="lilac"><h2>Better together</h2><p>Add a training buddy to share a weekly goal and see each other’s workouts, or add your trainer so they can follow along.</p><button class="main" data-act="invite">Add someone</button></section>' : ''}
+    `${clients.length || unread ? `<div class="subtabs" role="group" aria-label="Show">${[['buddies', 'Buddies', !training, ''], ['clients', 'People I train', !!training, due]].map(([k, l, on, n]) => `<button data-act="circle-tab" data-id="${k}" aria-pressed="${on}">${l}${n ? ` <small class="need">${n}</small>` : ''}</button>`).join('')}</div>` : ''}${waitingFor}${unread ? `<p class="muted note">${sharesLoaded ? 'Connect to the internet to see the people you train.' : 'Loading…'}</p>` : training ? clientsList(clients) : `${goal}${!everyone.length ? '<section class="lilac"><h2>Better together</h2><p>Add a training buddy to share a weekly goal and see each other’s workouts, or add your trainer so they can follow along.</p><button class="main" data-act="invite">Add someone</button></section>' : ''}
     ${everyone.filter(p => p.inc && !p.out && p.inc.role === 'partner' && !known().includes(p.email)).map(p => `<section class="lilac"><h2>${esc(p.name)} shares with you</h2><p>Let ${esc(p.name)} see yours too?</p><button class="main" data-act="circle-person" data-id="${esc(p.email)}">Share back</button></section>`).join('')}
-    ${feed.map(f => `<button class="post" data-act="open-shared" data-id="${esc(f.p.inc.owner)}">${buddy(5, f.p.hue, 'mid')}<span><b>${esc(f.p.name)} ${esc(f.text)}</b><small>${esc(f.note)}</small></span>${arrow('M9 6l6 6-6 6')}</button>`).join('') || (everyone.some(p => p.inc) ? '<p class="muted note">When someone in your circle finishes a workout, it shows up here.</p>' : '')}`);
+    ${feed.map(f => `<button class="post" data-act="open-shared" data-id="${esc(f.p.inc.owner)}">${buddy(5, f.p.hue, 'mid')}<span><b>${esc(f.p.name)} ${esc(f.text)}</b><small>${esc(f.note)}</small></span>${arrow('M9 6l6 6-6 6')}</button>`).join('') || (everyone.some(p => p.inc) ? '<p class="muted note">When someone in your circle finishes a workout, it shows up here.</p>' : '')}`}`);
 }
 
 // One set of choices everywhere: three levels, or pick each part.
@@ -120,8 +126,12 @@ function picker(key) {
   return `<div role="radiogroup" aria-label="What they can see">${[...LEVELS, ['custom', 'Let me choose', 'Pick each part yourself']].map(([k, l, note]) =>
     `<button class="level" role="radio" data-act="level" data-id="${esc(key)}" data-i="${k}" aria-checked="${level === k}"><i class="dot"></i><span><b>${l}</b><small>${note}</small></span></button>`).join('')}</div>
   ${level === 'custom' ? `<div class="group">${SCOPES.map(([k, l, note, icon]) => `<button class="row" role="switch" data-act="scope" data-id="${esc(key)}" data-i="${k}" aria-checked="${now.includes(k)}"><span class="ico2">${arrow(icon)}</span><span><b>${l}</b><small>${note}</small></span><i class="switch"></i></button>`).join('')}</div>` : ''}
-  <p class="muted note">They can look but not change anything. Your <span class="nb">to-dos</span> always stay private.</p>`;
+  <p class="muted note">${canWrite(key) ? 'They can write your plan, but not change what you’ve logged.' : 'They can look but not change anything.'} Your <span class="nb">to-dos</span> always stay private.</p>`;
 }
+// Your trainer can also write your plan, if you let them. It needs workouts to be shared.
+const shareOf = key => myShares.find(m => m.viewer_email === key);
+const canWrite = key => circleView?.choose === key ? circleView.role === 'trainer' && circleView.write !== false : !drafts[key] && shareOf(key)?.role === 'trainer' && !!shareOf(key).can_plan;
+const writeBox = (key, n) => `<h2 class="gap">What can ${n} change?</h2><div class="group"><button class="row" role="switch" data-act="write" data-id="${esc(key)}" aria-checked="${canWrite(key) && scopesOf(key).includes('workouts')}"><span class="ico2">${arrow('M4 20l1-4L16 5l3 3L8 19z')}</span><span><b>Write my plan</b><small>They can’t change what you’ve logged</small></span><i class="switch"></i></button></div>`;
 function setScopes(key, scopes) {
   if (drafts[key]) { drafts[key] = scopes; return; }
   changeShare(() => api(shareAt(key), { method: 'PATCH', body: JSON.stringify({ scopes }) }), 'That change wasn’t saved. Please try again.', edited(key, { scopes }));
@@ -131,7 +141,7 @@ function personPage(p) {
   return `<div class="hero">${backBar('My circle')}<div class="profile">${buddy(5, p.hue, 'big-b')}<div><h1>${n}</h1><p>${p.role}</p></div></div></div><div class="sheet">
     ${p.inc ? `<button class="main wide-btn" data-act="open-shared" data-id="${esc(p.inc.owner)}">${arrow('M4 19h16M6 16l4-5 4 3 5-8')}See ${n}’s history</button>` : p.role === 'Trainer' ? '' : `<p class="muted note">${n} isn’t sharing with you yet.</p>`}
     ${!p.out && p.inc.role === 'trainer' ? `<p class="muted note">You’re their trainer, so there’s nothing to share back.</p>` : `${p.out ? `<h2 class="gap" id="role-label">${n} is…</h2><div class="roles" role="radiogroup" aria-labelledby="role-label">${[['partner', 'My buddy'], ['trainer', 'My trainer']].map(([k, l]) =>
-      `<button role="radio" data-act="person-role" data-id="${esc(p.email)}" data-i="${k}" aria-checked="${p.out.role === k}"><b>${l}</b></button>`).join('')}</div>` : ''}<h2 class="gap">What can ${n} see?</h2>${picker(p.email)}
+      `<button role="radio" data-act="person-role" data-id="${esc(p.email)}" data-i="${k}" aria-checked="${p.out.role === k}"><b>${l}</b></button>`).join('')}</div>${p.out.role === 'trainer' ? writeBox(p.email, n) : ''}` : ''}<h2 class="gap">What can ${n} see?</h2>${picker(p.email)}
     ${p.out ? '' : `<button class="main wide-btn" data-act="share-back" data-id="${esc(p.email)}">Share with ${n}</button>`}`}
     <button class="wide-btn stop" data-act="remove-person" data-id="${esc(p.email)}">Remove ${n} from my circle</button></div>`;
 }
@@ -188,14 +198,14 @@ const usual = role => role === 'trainer' ? SCOPES.map(s => s[0]) : ['workouts', 
 function chooseFor(email) {
   closeCircle(); if (!myShares.some(m => m.viewer_email === email)) return;
   const m = myShares.find(x => x.viewer_email === email), role = m.role;
-  setKnown(known().filter(e => e !== email)); circleView = { choose: email, role }; drafts[email] = justStarted(m) ? usual(role) : [...m.scopes]; showNew();
+  setKnown(known().filter(e => e !== email)); circleView = { choose: email, role, ...(role === 'trainer' && { write: m.can_plan }) }; drafts[email] = justStarted(m) ? usual(role) : [...m.scopes]; showNew();
 }
 function choosePage() {
   const { choose: email, role } = circleView, p = circle().find(x => x.email === email); if (!p) { closeCircle(); return circlePage(); }
   const n = esc(p.name);
   return `<div class="hero party">${partyFaces(p.hue)}<h1>You and ${n} are connected!</h1></div><div class="sheet"><h2 class="gap" id="role-label">${n} is…</h2><div class="roles three" role="radiogroup" aria-labelledby="role-label">${[['partner', 'My buddy'], ['trainer', 'My trainer'], ['client', 'Someone I train']].map(([k, l]) =>
     `<button role="radio" data-act="choose-role" data-id="${k}" aria-checked="${role === k}"><b>${l}</b></button>`).join('')}</div>
-    ${role === 'client' ? `<p class="muted note gap">${n} won’t see your training. You’ll still see what ${n} shares with you.</p>` : `<h2 class="gap">What can ${n} see?</h2>${picker(email)}`}
+    ${role === 'client' ? `<p class="muted note gap">${n} won’t see your training. You’ll still see what ${n} shares with you.</p>` : `${role === 'trainer' ? writeBox(email, n) : ''}<h2 class="gap">What can ${n} see?</h2>${picker(email)}`}
     <button class="main wide-btn" data-act="choose-done" ${role !== 'client' && !scopesOf(email).length ? 'disabled' : ''}>Done</button></div>`;
 }
 function celebrate(name) {
@@ -209,7 +219,7 @@ function keepInvite() {
   localStorage.setItem(INVITE, JSON.stringify(code)); history.replaceState(null, '', location.pathname);
 }
 async function checkInvite() {
-  const code = readJson(INVITE); if (!code || !session() || !state || editing) return;
+  const code = readJson(INVITE); if (!code || !session() || !state || ed) return;
   try {
     const [i] = await rpc('preview_invite', { invite: code });
     if (!i || i.mine) { localStorage.removeItem(INVITE); say(i ? 'That’s your own code. Ask your buddy to scan it with their phone.' : 'That invite has expired or was already used. Ask for a new one.'); return; }
@@ -250,13 +260,18 @@ const shareActions = {
   // Only the role changes here; what they can see stays as it is.
   'person-role': b => {
     const email = b.dataset.id, role = b.dataset.i, m = myShares.find(x => x.viewer_email === email); if (m.role === role) return;
-    changeShare(() => api(shareAt(email), { method: 'PATCH', body: JSON.stringify({ role }) }), 'That change wasn’t saved. Please try again.', edited(email, { role }));
+    changeShare(() => api(shareAt(email), { method: 'PATCH', body: JSON.stringify({ role, can_plan: role === 'trainer' }) }), 'That change wasn’t saved. Please try again.', edited(email, { role, can_plan: role === 'trainer' }));
+  },
+  write: b => {
+    const key = b.dataset.id, on = !(canWrite(key) && scopesOf(key).includes('workouts')), scopes = on && !scopesOf(key).includes('workouts') ? ['workouts', ...scopesOf(key)] : scopesOf(key);
+    if (circleView?.choose === key) { circleView.write = on; drafts[key] = scopes; return; }
+    changeShare(() => api(shareAt(key), { method: 'PATCH', body: JSON.stringify({ can_plan: on, scopes }) }), 'That change wasn’t saved. Please try again.', edited(key, { can_plan: on, scopes }));
   },
   // Ends sharing both ways, so they leave my circle and I leave theirs.
   'remove-person': b => {
     const p = circle().find(x => x.email === b.dataset.id);
     if (!confirm(`Remove ${p.name} from your circle? You’ll both stop seeing each other’s training.`)) return;
-    closeCircle(); setKnown(known().filter(e => e !== p.email));
+    closeCircle(); closeTrainer(); setKnown(known().filter(e => e !== p.email));
     changeShare(async () => { await rpc('leave_circle', { other_email: p.email }); say(`${p.name} is no longer in your circle.`); }, `${p.name} wasn’t removed. Please try again.`, without(p.email));
   },
   'share-back': b => {
@@ -268,12 +283,12 @@ const shareActions = {
   choose: b => { chooseFor(b.dataset.id); },
   'choose-role': b => { const v = circleView; v.role = b.dataset.id; customFor = ''; drafts[v.choose] = usual(v.role); },
   'choose-done': () => {
-    const { choose: email, role } = circleView, scopes = scopesOf(email), m = myShares.find(x => x.viewer_email === email);
+    const { choose: email, role } = circleView, scopes = scopesOf(email), can_plan = canWrite(email) && scopes.includes('workouts'), m = myShares.find(x => x.viewer_email === email);
     closeCircle(); setKnown([...known(), email]);
     changeShare(async () => {
-      try { await api(shareAt(email), role === 'client' ? { method: 'DELETE' } : { method: 'PATCH', body: JSON.stringify({ role, scopes }) }); }
+      try { await api(shareAt(email), role === 'client' ? { method: 'DELETE' } : { method: 'PATCH', body: JSON.stringify({ role, scopes, can_plan }) }); }
       catch (e) { setKnown(known().filter(x => x !== email)); throw e; }
-    }, `Your choice for ${m.name} wasn’t saved. Please try again.`, role === 'client' ? without(email) : edited(email, { role, scopes }));
+    }, `Your choice for ${m.name} wasn’t saved. Please try again.`, role === 'client' ? without(email) : edited(email, { role, scopes, can_plan }));
     showNew();
   },
   // The link is ready before the tap, because phones only open their share menu straight after one.
