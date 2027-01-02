@@ -171,8 +171,23 @@ const isSided = name => /kick ?backs?/i.test(name || '');
 const sidesOf = name => isSided(name) ? [['kg', 'rp', 'left '], ['kgR', 'rpR', 'right ']] : [['kg', 'rp', '']];
 const sideWeight = (e, n) => { const all = String(e.weight || '').split('/'); return isSided(e.name) ? (all[n] ?? all[0]).trim() : e.weight; };
 const planned = (e, k, i) => i != null && e.per?.[i] ? planned({ ...e, ...e.per[i], per: null }, k) : k === 'kg' ? sideWeight(e, 0) : k === 'kgR' ? sideWeight(e, 1) : k === 'ang' ? lastAngle(e.id) : isCount(e.reps) ? e.reps : '';
+// The weights logged the last time this exercise had any before this day, by set. One-leg logs from before each leg had its own box count for both.
+function lastKgs(id, k) {
+  for (const s of Object.keys(me().days).filter(s => s < date).sort().reverse()) {
+    const v = me().days[s].work[id]?.[k];
+    if (Object.values(v || {}).some(Boolean)) return v;
+  }
+  return k === 'kgR' ? lastKgs(id, 'kg') : null;
+}
 // What an empty box suggests: this set's own plan when the sets differ, otherwise whatever the set before it had.
-const suggest = (e, w, k, i) => e.per && uniq(e.per.map((_, n) => planned(e, k, n))).length > 1 ? planned(e, k, i) || expected(w, k, i, '') : expected(w, k, i, planned(e, k));
+// A weight the plan says nothing about comes from last time, set by set.
+function suggest(e, w, k, i) {
+  if ((k === 'kg' || k === 'kgR') && !isTry(e) && !planned(e, k) && !planned(e, k, i)) {
+    const last = lastKgs(e.id, k);
+    if (last) return last[i] || expected(w, k, i, Object.values(last).filter(Boolean).pop());
+  }
+  return e.per && uniq(e.per.map((_, n) => planned(e, k, n))).length > 1 ? planned(e, k, i) || expected(w, k, i, '') : expected(w, k, i, planned(e, k));
+}
 const hintFor = (e, k) => k === 'kg' || k === 'kgR' ? '–' : k === 'ang' ? 'e.g. 45' : unitOf(e) === 'reps' ? 'How many?' : 'How long?';
 const setsDone = w => (w?.sets || []).filter(Boolean).length;
 const target = e => e.act ? [e.reps && `${e.reps} min`, e.note].filter(Boolean).join(' · ') : [kgText(e), repsText(e), e.per ? '' : setsText(e)].filter(Boolean).join(' · ');
