@@ -18,7 +18,7 @@ function dayMark(s) {
   const all = dayParts(s).map(p => partState(s, p)); if (!all.length) return 'f';
   return all.every(x => x === all[0]) ? all[0] : all.some(x => x === 'y' || x === 'h') ? 'h' : all.includes('n') ? 'n' : 'f';
 }
-const wordsOn = s => { const d = getDay(s); return !!((d.after || '').trim() || (d.next || '').trim()); };
+const wordsOn = s => { const d = getDay(s); return !!((d.after || '').trim() || (d.next || '').trim() || Object.keys(d.memos || {}).length); };
 
 // ---- What needs doing for one person
 const wasChanged = n => { const s = me().sent?.[n], p = me().plans[n]; return s && p ? planDiff(s.plan, bare(p)) : []; };
@@ -95,7 +95,8 @@ function weekGrid(kind, list) {
 function dayPop() {
   const s = pop.s, d = getDay(s), m = moodOf(d), list = listFor(s).filter(e => !isTry(e)), n = list.filter(e => doneSets(e, d) >= e.sets).length;
   const said = (label, t) => (t || '').trim() ? `<section class="q pf-t"><small>${label}</small><p>${esc(t)}</p></section>` : '';
-  return shell(`<i class="hnd"></i><div class="split">${m ? `<span class="nf">${face(m[2])}</span>` : ''}<span class="g"><b class="pt2" id="pop-title" role="heading" aria-level="2">${pretty(s)}</b><small>${esc(dayText2(s))} · ${n} of ${list.length} done</small></span><button class="xx" data-act="pop-close" aria-label="Close">${arrow(G.x)}</button></div>${said('After training', d.after)}${said('The day after', d.next)}`);
+  const boxes = `${said('After training', d.after)}${said('The day after', d.next)}${notesOn(s).map(([name, text]) => said(esc(name), text)).join('')}`;
+  return shell(`<i class="hnd"></i><div class="split">${m ? `<span class="nf">${face(m[2])}</span>` : ''}<span class="g"><b class="pt2" id="pop-title" role="heading" aria-level="2">${pretty(s)}</b><small>${esc(dayText2(s))} · ${n} of ${list.length} done</small></span><button class="xx" data-act="pop-close" aria-label="Close">${arrow(G.x)}</button></div>${boxes}`);
 }
 const dayText2 = s => dayParts(s).map(p => p.type === 'Activity' ? p.name || 'Activity' : p.type).join(' + ');
 function aboutPop() {

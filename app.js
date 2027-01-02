@@ -263,11 +263,11 @@ function setLog(e, w, a) {
 // The workout is a stack of cards with one open: the one you picked, or else the first unfinished one.
 let openId;
 const current = (list, d) => openId !== undefined ? openId : list.find(e => doneSets(e, d) < e.sets)?.id;
-// A short note of your own on an exercise. It stays with the exercise until you change it.
+// A short note of your own on an exercise. It belongs to that day; older ones are read in History.
 let memoOpen = '';
 let draft = {}; // the to-do being typed, kept across redraws
 function memo(id) {
-  const text = me().memos?.[id] || '', at = `data-id="${esc(id)}"`;
+  const text = getDay(date).memos?.[id] || '', at = `data-id="${esc(id)}"`;
   if (memoOpen === id) return `<textarea class="memo" data-memo="${esc(id)}" rows="3" maxlength="500" aria-label="Note">${esc(text)}</textarea>`;
   return text ? `<button class="memo" data-act="memo" ${at}>${esc(text)}</button>` : `<button class="memo empty" data-act="memo" ${at}>+ Note</button>`;
 }
@@ -296,10 +296,7 @@ function keepTried(day) {
   d.work[id] = { ...log, name, unit: e.unit, planWeight: added.weight, planReps: added.reps };
   delete d.work['free-choice'];
   showKg.delete('free-choice');
-  for (const all of [me().pics, me().memos]) {
-    const from = all === me().pics ? `try-${day}` : 'free-choice';
-    if (all?.[from]) { all[id] = all[from]; delete all[from]; }
-  }
+  for (const [all, from] of [[me().pics, `try-${day}`], [d.memos, 'free-choice']]) if (all?.[from]) { all[id] = all[from]; delete all[from]; }
   kept = id;
   return true;
 }
@@ -414,7 +411,7 @@ const planView = plan => `<ol class="sched plain">${DAYS.map((n, i) => `<li clas
     <section><h2>Home workout</h2>${planRows(plan.home)}</section>
     ${plan.notes.length ? `<section class="lilac"><h2>Trainer’s notes</h2><ul>${plan.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></section>` : ''}`;
 
-const hasEntry = d => moodOf(d) || d.steps || d.water || d.protein || d.sessionDone || d.after || d.next
+const hasEntry = d => moodOf(d) || d.steps || d.water || d.protein || d.sessionDone || d.after || d.next || Object.keys(d.memos || {}).length
   || Object.values(d.work).some(touched);
 const dayEntries = () => Object.keys(me().days).filter(s => hasEntry(me().days[s])).sort().reverse();
 const hasRight = w => [w.kgR, w.rpR].some(o => Object.values(o || {}).some(Boolean));
@@ -424,6 +421,11 @@ function workLine(w) {
   const count = `${on.length} ${on.length === 1 ? 'set' : 'sets'}`;
   if (!lines.some(Boolean)) return count;
   return `${count}: ${lines.every(x => x === lines[0]) ? lines[0] : lines.map(x => x || 'done').join(', ')}`;
+}
+// The notes written on exercises that day, with the exercise each belongs to.
+function notesOn(s) {
+  const d = getDay(s), known = [...listFor(s), ...Object.values(me().plans).flatMap(p => versions(p)).flatMap(p => [...p.gym, ...p.home]), { id: 'warmup', name: 'Warm up' }, { id: 'cooldown', name: 'Cool down' }];
+  return Object.entries(d.memos || {}).map(([id, text]) => [known.find(e => e.id === id)?.name || d.work[id]?.name || 'Exercise', text]);
 }
 function dayLines(s) {
   const d = me().days[s], results = resultsOn(s);
@@ -440,7 +442,7 @@ function weekFacts(n) {
 function weekText(n) {
   return [`${me().name}: training week ${n}`, weekFacts(n).join(' · '), ...dayEntries().filter(s => weekOf(s) === n).reverse().map(s => {
     const { d, work, facts } = dayLines(s);
-    return [`\n${pretty(s)}: ${dayText2(s) || 'No plan'}${workoutDone(s) ? ' (completed)' : ''}`, ...work.map(x => `- ${x}`), moodOf(d) && `Felt ${d.mood}`, facts.join(' · '), d.after && `After: ${d.after}`, d.next && `Day after: ${d.next}`].filter(Boolean).join('\n');
+    return [`\n${pretty(s)}: ${dayText2(s) || 'No plan'}${workoutDone(s) ? ' (completed)' : ''}`, ...work.map(x => `- ${x}`), ...notesOn(s).map(([name, text]) => `Note on ${name}: ${text}`), moodOf(d) && `Felt ${d.mood}`, facts.join(' · '), d.after && `After: ${d.after}`, d.next && `Day after: ${d.next}`].filter(Boolean).join('\n');
   })].join('\n');
 }
 // One row per planned exercise, plus anything logged that is no longer in the plan. Opening a row shows each set.
@@ -475,7 +477,7 @@ function historyPage(shared) {
   return page(`${esc(me().name)}’s history`, switcher() + stats + (can('workouts') ? programMap() : ''), `${shared ? `<p class="muted note">${esc(me().name)} shares: ${esc(scopeNames(shared.scopes))}. You can look but not change anything.</p>` : ''}${weeks.map(n => `<section><div class="dayhead"><h2>Week ${n}</h2>${shared ? '' : `<button class="main" data-act="share" data-id="${n}">Send summary</button>`}</div>
     <p>${esc(weekFacts(n).slice(can('workouts') ? 0 : 1).join(' · '))}</p>${days.filter(s => weekOf(s) === n).map(s => { const { d, facts } = dayLines(s);
       return `<article><div class="dayhead"><h3>${pretty(s)}</h3>${shared ? '' : `<button class="second" data-act="open" data-date="${s}">Edit day</button>`}</div>
-      ${can('workouts') ? `<p><b>${esc(dayText2(s) || 'No plan')}</b>${workoutDone(s) ? ' ✓ Completed' : ''}</p>` : ''}${checklist(s)}
+      ${can('workouts') ? `<p><b>${esc(dayText2(s) || 'No plan')}</b>${workoutDone(s) ? ' ✓ Completed' : ''}</p>` : ''}${checklist(s)}${notesOn(s).map(([name, text]) => `<p class="diary"><b>${esc(name)}:</b> ${esc(text)}</p>`).join('')}
       ${moodOf(d) ? `<p class="felt">${face(moodOf(d)[2])} Felt ${d.mood}</p>` : ''}${facts.length ? `<p class="muted">${esc(facts.join(' · '))}</p>` : ''}${d.after ? `<p class="diary"><b>After:</b> ${esc(d.after)}</p>` : ''}${d.next ? `<p class="diary"><b>Day after:</b> ${esc(d.next)}</p>` : ''}</article>`; }).join('')}</section>`).join('')
       || '<section><h2>Nothing logged yet</h2><p>' + (shared ? 'Check back after their next workout.' : 'Finish a card on the Training page and it will show up here.') + '</p></section>'}
     ${shared && me().plans[now] ? `<h2 class="gap">Plan for week ${now}</h2>${planView(me().plans[now])}` : ''}
@@ -636,7 +638,7 @@ document.addEventListener('input', ev => {
   else if ('try' in el.dataset) { const w = workEntry('free-choice'); w.tried = el.value; w.name = el.value.trim() || w.name; save(); }
   else if (actname) { const w = workEntry(actname); w.name = el.value.trim(); save(); }
   else if (memo) {
-    const all = me().memos ||= {};
+    const all = editDay(date).memos ||= {};
     if (el.value.trim()) all[memo] = el.value.trim(); else delete all[memo];
     save();
   }

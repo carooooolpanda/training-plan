@@ -253,7 +253,7 @@
 :where(.tr) .pf-r span {color: var(--muted);}
 :where(.tr) .p2x .pf-t {padding: 14px 18px;}
 :where(.tr) .pf-t small {margin: 0; color: var(--muted);}
-:where(.tr) .pf-t p {margin: 2px 0 0; font-weight: var(--fw-semi);}
+:where(.tr) .pf-t p {margin: 2px 0 0; font-weight: var(--fw-semi); white-space: pre-wrap;}
 :where(.tr) .pf-h {margin: 0 0 6px;}
 :where(.tr) .pf-f {display: block; margin: 12px 0 0;}
 :where(.tr) .pf-f > span:first-child {display: block; font-size: var(--fs-95); font-weight: var(--fw-semi); margin-bottom: 6px;}
